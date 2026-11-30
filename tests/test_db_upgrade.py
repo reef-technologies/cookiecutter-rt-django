@@ -389,6 +389,7 @@ class DbUpgradeTests(unittest.TestCase):
         result = self.upgrade(check=False)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("this server also holds: analytics", result.stderr)
+        self.assertNotIn("the app is down", result.stdout)
         self.assertEqual((self.server_major(), self.running_services()), ("14", running))
 
     def test_tables_in_postgres_database_are_refused(self):
@@ -398,6 +399,7 @@ class DbUpgradeTests(unittest.TestCase):
         result = self.upgrade(check=False)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("the database postgres holds: public.audit.", result.stderr)
+        self.assertNotIn("the app is down", result.stdout)
         self.assertEqual((self.server_major(), self.running_services()), ("14", running))
 
 

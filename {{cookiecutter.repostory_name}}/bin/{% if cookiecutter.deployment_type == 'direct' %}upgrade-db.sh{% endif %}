@@ -121,7 +121,7 @@ run_connected_to() {
 start_after_upgrade() {
     docker compose up -d db
     wait_until_ready "$(docker compose ps -q db)" \
-        || die "the upgraded database did not start. Deploy again once the cause shown above is fixed."
+        || die "the upgraded database did not start. Fix the cause shown above and deploy again. That deploy deletes the previous major's files in db/data/.upgrade-old; to go back to them instead, see README.md, \"Upgrading PostgreSQL\"."
     # deploy.sh starts every service at its end, also one that fails to start here
     start_stopped_services || true
 }
@@ -178,7 +178,7 @@ case "$state" in
         ;;
 esac
 
-echo "Upgrading the database from PostgreSQL $old_major by dump and restore; the app is down until it finishes"
+echo "Upgrading the database from PostgreSQL $old_major by dump and restore"
 
 old_db=$(project_containers -a --filter label=com.docker.compose.service=db --filter label=com.docker.compose.oneoff=False)
 if [ -z "$old_db" ]; then
@@ -226,6 +226,7 @@ for container in $running; do
 done
 
 trap roll_back EXIT
+echo "Stopping every service except db; the app is down until the upgrade finishes"
 # nothing may write to the database once it is dumped
 if [ -n "$clients" ]; then
     # shellcheck disable=SC2086
