@@ -150,6 +150,114 @@ def type_check(session):
         session.run("mypy", "--config-file", "mypy.ini", ".", *session.posargs)
 
 
+def _nginx_check_certificates(session, directory):
+    live = directory / "letsencrypt/live/ci.example.test"
+    live.mkdir(parents=True)
+    cert = live / "fullchain.pem"
+    key = live / "privkey.pem"
+    session.run(
+        "openssl",
+        "req",
+        "-new",
+        "-x509",
+        "-newkey",
+        "rsa:2048",
+        "-noenc",
+        "-days",
+        "1",
+        "-subj",
+        "/CN=ci.example.test",
+        "-out",
+        str(cert),
+        "-keyout",
+        str(key),
+        external=True,
+        silent=True,
+    )
+    (live / "chain.pem").write_bytes(cert.read_bytes())
+
+    dhparams = directory / "letsencrypt/dhparams"
+    dhparams.mkdir()
+    session.run(
+        "openssl",
+        "genpkey",
+        "-genparam",
+        "-algorithm",
+        "DH",
+        "-pkeyopt",
+        "group:ffdhe2048",
+        "-out",
+        str(dhparams / "dhparam.pem"),
+        external=True,
+    )
+
+    monitoring = directory / "monitoring_certs"
+    monitoring.mkdir()
+    for name in ("cert.crt", "ca.crt", "monitoring.crt", "monitoring-ca.crt"):
+        (monitoring / name).write_bytes(cert.read_bytes())
+    for name in ("cert.key", "monitoring.key"):
+        (monitoring / name).write_bytes(key.read_bytes())
+
+
+@nox.session(python=False, default=False)
+def check_production(session):
+    """Build the production app image and validate the nginx configurations."""
+    import yaml
+
+    session.run(
+        "docker",
+        "build",
+        "--pull",
+        "--progress=plain",
+        "--output=type=cacheonly",
+        "-f",
+        "app/envs/prod/Dockerfile",
+        ".",
+        external=True,
+    )
+
+    direct = yaml.safe_load((ROOT / "envs/prod/docker-compose.yml").read_text())
+    configurations = [(ROOT / "nginx", direct["services"]["nginx"]["image"])]
+    {% if cookiecutter.deployment_type == 'aws' %}
+    aws_files = ROOT / "devops/tf/main/files"
+    aws_compose = (aws_files / "docker-compose.yml").read_text()
+    aws = yaml.safe_load(aws_compose.replace("$${", "${").replace("###", ""))
+    configurations.append((aws_files / "nginx", aws["services"]["nginx"]["image"]))
+    {% endif %}
+
+    with tempfile.TemporaryDirectory(prefix="nginx-check-") as tmpdir:
+        fixtures = Path(tmpdir)
+        _nginx_check_certificates(session, fixtures)
+        for nginx, image in configurations:
+            session.log(f"Checking nginx configuration in {nginx}")
+            nginx = nginx.resolve()
+            if not (nginx / "templates/default.conf.template").is_file():
+                session.error(f"Missing nginx template in {nginx / 'templates'}")
+            session.run(
+                "docker",
+                "run",
+                "--rm",
+                "--network=none",
+                "--add-host=alloy:127.0.0.1",
+                "--add-host=host.docker.internal:127.0.0.1",
+                "--env=NGINX_HOST=ci.example.test",
+                "--env=NGINX_ALB_VPC_CIDR=192.0.2.0/24",
+                "--env=OTEL_SERVICE_NAME=nginx",
+                "--env=OTEL_SERVICE_NAMESPACE=ci",
+                "--env=OTEL_SERVICE_INSTANCE_ID=ci",
+                "--env=OTEL_SERVICE_VERSION=ci",
+                "--env=OTEL_DEPLOYMENT_ENVIRONMENT=ci",
+                f"--mount=type=bind,src={nginx / 'templates'},dst=/etc/nginx/templates,readonly",
+                f"--mount=type=bind,src={nginx / 'config_helpers'},dst=/etc/nginx/config_helpers,readonly",
+                f"--mount=type=bind,src={fixtures / 'letsencrypt'},dst=/etc/letsencrypt,readonly",
+                f"--mount=type=bind,src={fixtures / 'monitoring_certs'},dst=/etc/monitoring_certs,readonly",
+                image,
+                "nginx",
+                "-t",
+                external=True,
+            )
+
+
 @nox.session(python=PYTHON_VERSION)
 def test(session):
     install(session, "test")

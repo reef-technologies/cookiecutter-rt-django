@@ -17,7 +17,13 @@ ENV UV_LINK_MODE=copy
 RUN apt-get update && apt-get install -y git build-essential libffi-dev
 RUN --mount=type=cache,target=/root/.cache/uv \
 	uv sync --frozen --no-install-project --no-dev --no-editable
-COPY ./app/src/ ./app/envs/prod/entrypoint.sh ./app/envs/prod/gunicorn.conf.py ./app/envs/prod/celery-entrypoint.sh ./app/envs/prod/prometheus-cleanup.sh /root/src/
+COPY ./app/src/ ./app/envs/prod/entrypoint.sh ./app/envs/prod/gunicorn.conf.py /root/src/
+{% if cookiecutter.use_celery %}
+COPY ./app/envs/prod/celery-entrypoint.sh /root/src/
+{% endif %}
+{% if cookiecutter.monitoring %}
+COPY ./app/envs/prod/prometheus-cleanup.sh /root/src/
+{% endif %}
 RUN --mount=type=cache,target=/root/.cache/uv \
 	uv sync --frozen --no-dev --no-editable
 

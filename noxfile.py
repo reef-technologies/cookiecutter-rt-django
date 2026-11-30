@@ -282,6 +282,30 @@ def test_crufted_project(session, cruft_config_name):
 
 
 @nox.session(python=PYTHON_VERSION, tags=["crufted_project"])
+@nox.parametrize(
+    "overrides",
+    [
+        nox.param({"deployment_type": "aws"}, id="aws"),
+        nox.param(
+            {
+                "deployment_type": "direct",
+                "monitoring": False,
+                "observability": False,
+                "use_celery": False,
+                "use_channels": False,
+                "use_flower": False,
+            },
+            id="minimal_direct",
+        ),
+    ],
+)
+def check_crufted_production(session, overrides):
+    """Build the production image and check nginx for the rendered template."""
+    with crufted_project(session, get_cruft_config(**overrides)):
+        session.run("uvx", "--with", "pyyaml", "nox", "-vs", "check_production", external=True)
+
+
+@nox.session(python=PYTHON_VERSION, tags=["crufted_project"])
 @nox.parametrize("cruft_config_name", CRUFT_TESTED_CONFIGS)
 def test_node_exporter_compose(session, cruft_config_name):
     """Check that the AWS and direct deployments configure node-exporter the same way."""

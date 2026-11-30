@@ -81,3 +81,15 @@ jobs:
       - name: Stop dockerized services
         if: success() || failure()
         run: docker compose down -v
+  production_config:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Upgrade CA certificates
+        run: sudo apt-get update && sudo apt-get install -y --only-upgrade ca-certificates
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+      - name: Install uv
+        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e  # v10.3.2
+      - name: Build production image and check nginx configuration
+        run: uvx --with pyyaml nox -vs check_production
