@@ -17,10 +17,13 @@ if max_workers > 0:
 threads = env.int("GUNICORN_THREADS", 1)
 preload_app = env.bool("GUNICORN_PRELOAD_APP", True)
 bind = "unix:/var/run/gunicorn/gunicorn.sock"
+secure_scheme_headers = {"X-FORWARDED-PROTO": "https"}
+forwarder_headers = ""
 {% if cookiecutter.use_channels %}
 wsgi_app = "{{ cookiecutter.django_project_name }}.asgi:application"
 {% else %}
 wsgi_app = "{{ cookiecutter.django_project_name }}.wsgi:application"
+access_log_format = '%({x-real-ip}i)s %(l)s %(u)s %(t)s "%(r)s" %(s)s %(b)s "%(f)s" "%(a)s" "%({x-request-id}i)s"'
 {% endif %}
 access_logfile = "-"
 {% if cookiecutter.use_channels %}

@@ -113,6 +113,19 @@ server {
 
     client_max_body_size 100M;
 
+    # A location that sets any proxy_set_header inherits none of these headers.
+    proxy_pass_header Server;
+    proxy_redirect off;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Request-ID $request_id;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For "";
+    proxy_set_header Forwarded "";
+    {% if cookiecutter.nginx_tls_early_data_enabled %}
+    proxy_set_header Early-Data $ssl_early_data;
+    {% endif %}
+
     location /static/ {
         {% if cookiecutter.observability %}
         otel_trace off;
@@ -141,15 +154,6 @@ server {
         if ($too_early) {
             return 425;
         }
-        {% endif %}
-        proxy_pass_header Server;
-        proxy_redirect off;
-        proxy_set_header Host $http_host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Request-ID $request_id;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        {% if cookiecutter.nginx_tls_early_data_enabled %}
-        proxy_set_header Early-Data $ssl_early_data;
         {% endif %}
         proxy_pass http://gunicorn;
     }
@@ -184,23 +188,21 @@ server {
     access_log                /dev/stdout{% if cookiecutter.observability %} json_combined{% endif %};
     error_log                 /dev/stderr info;
 
+    # A location that sets any proxy_set_header inherits none of these headers.
+    proxy_pass_header Server;
+    proxy_redirect off;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Request-ID $request_id;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For "";
+    proxy_set_header Forwarded "";
+
     location /node-exporter-metrics/ {
-        proxy_pass_header Server;
-        proxy_redirect off;
-        proxy_set_header Host $http_host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header X-Request-ID $request_id;
         proxy_pass http://node_exporter/metrics;
     }
 
     location /cadvisor-metrics/ {
-        proxy_pass_header Server;
-        proxy_redirect off;
-        proxy_set_header Host $http_host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header X-Request-ID $request_id;
         set $cadvisor_upstream cadvisor:8080;
         proxy_pass http://$cadvisor_upstream/metrics;
     }
@@ -211,45 +213,22 @@ server {
     }
 
     location /application-metrics/ {
-        proxy_pass_header Server;
-        proxy_redirect off;
-        proxy_set_header Host $http_host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header X-Request-ID $request_id;
         proxy_pass http://gunicorn/metrics;
     }
 
     {% if cookiecutter.use_celery and cookiecutter.use_flower %}
     location /celery-metrics/ {
-        proxy_pass_header Server;
-        proxy_redirect off;
-        proxy_set_header Host $http_host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Request-ID $request_id;
-        proxy_set_header X-Forwarded-Proto $scheme;
         set $celery_flower_upstream celery-flower:5555;
         proxy_pass http://$celery_flower_upstream/metrics;
     }
     {% endif %}
 
     location /backup-metrics/ {
-        proxy_pass_header Server;
-        proxy_redirect off;
-        proxy_set_header Host $http_host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header X-Request-ID $request_id;
         set $backups_upstream backups:8000;
         proxy_pass http://$backups_upstream/;
     }
 
     location /postgres-metrics/ {
-        proxy_pass_header Server;
-        proxy_redirect off;
-        proxy_set_header Host $http_host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-Proto $scheme;
         set $postgres_exporter_upstream postgres-exporter:9187;
         proxy_pass http://$postgres_exporter_upstream/metrics;
     }

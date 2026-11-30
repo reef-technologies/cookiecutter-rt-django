@@ -147,6 +147,7 @@ MIDDLEWARE = [
     {% if cookiecutter.monitor_view_execution_time_in_django and cookiecutter.monitoring %}
     "django_prometheus.middleware.PrometheusBeforeMiddleware",
     {% endif %}
+    "{{cookiecutter.django_project_name}}.{{cookiecutter.django_default_app_name}}.middleware.ClientIPMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     {% if cookiecutter.csp_enabled %}
@@ -180,6 +181,7 @@ if CORS_ENABLED := env.bool("CORS_ENABLED"):
     CORS_ALLOW_ALL_ORIGINS = env.bool("CORS_ALLOW_ALL_ORIGINS")
 
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+IPWARE_META_PRECEDENCE_ORDER = ("REMOTE_ADDR",)
 
 {% if cookiecutter.csp_enabled %}
 CONTENT_SECURITY_POLICY = {
@@ -312,6 +314,8 @@ REST_FRAMEWORK = {
         "rest_framework.throttling.UserRateThrottle",
     ],
     "DEFAULT_THROTTLE_RATES": {"anon": "10/m", "user": "100/m"},
+    # ClientIPMiddleware already sets REMOTE_ADDR for proxied requests.
+    "NUM_PROXIES": 0,
     "DEFAULT_PAGINATION_CLASS": "{{cookiecutter.django_project_name}}.api.pagination.CursorPagination",
     "PAGE_SIZE": 20,
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
@@ -613,8 +617,6 @@ if SENTRY_DSN:
 LOGIN_URL = reverse_lazy("account_login")
 LOGIN_REDIRECT_URL = "/"
 ACCOUNT_ADAPTER = "{{cookiecutter.django_project_name}}.{{cookiecutter.django_default_app_name}}.adapters.AccountAdapter"
-ALLAUTH_TRUSTED_PROXY_COUNT = 1
-ALLAUTH_TRUSTED_CLIENT_IP_HEADER = not DEBUG and "X-Real-IP"
 ACCOUNT_LOGIN_METHODS = {"email"}
 ACCOUNT_SIGNUP_FIELDS = ['email*', 'password1*', 'password2*']
 ACCOUNT_EMAIL_VERIFICATION = "none"

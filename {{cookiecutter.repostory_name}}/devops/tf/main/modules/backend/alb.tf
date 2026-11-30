@@ -1,10 +1,11 @@
 resource "aws_lb" "self" {
-  name               = "${var.name}-${var.env}"
-  internal           = false
-  load_balancer_type = "application"
-  subnets            = var.subnets
-  security_groups    = [aws_security_group.public.id]
+  name                       = "${var.name}-${var.env}"
+  internal                   = false
+  load_balancer_type         = "application"
+  subnets                    = var.subnets
+  security_groups            = [aws_security_group.public.id]
   enable_deletion_protection = false
+  xff_header_processing_mode = "append"
 }
 
 resource "aws_lb_target_group" "self" {

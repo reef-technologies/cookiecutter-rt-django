@@ -142,13 +142,14 @@ services:
     restart: unless-stopped
     healthcheck:
       test: wget -q --spider http://0.0.0.0:8000/alive/ || exit 1
-    {% if cookiecutter.observability %}
     environment:
+    {% if cookiecutter.observability %}
       <<: *otel-common-envs
       OTEL_SERVICE_NAME: nginx
       OTEL_SERVICE_INSTANCE_ID: $${OTEL_SERVICE_INSTANCE_ID:-prod-1}
       OTEL_SERVICE_VERSION: $${GIT_SHA:-unknown}
     {% endif %}
+      NGINX_ALB_VPC_CIDR: "${vpc_cidr}"
     depends_on:
       - app
       {% if cookiecutter.monitoring %}
