@@ -1,6 +1,20 @@
+from unittest.mock import Mock
+
 from kombu import Queue
+from prometheus_client import CollectorRegistry
 
 from {{cookiecutter.django_project_name}}.celery import CeleryQueueLenCollector
+
+
+def test_celery_queue_len_collector_registers_without_redis(monkeypatch, settings):
+    settings.CELERY_TASK_QUEUES = (Queue("celery"),)
+    lookup = Mock(side_effect=AssertionError("Queue length lookup during registration"))
+    monkeypatch.setattr("{{cookiecutter.django_project_name}}.celery.get_num_tasks_in_queue", lookup)
+
+    registry = CollectorRegistry(auto_describe=True)
+    registry.register(CeleryQueueLenCollector())
+
+    lookup.assert_not_called()
 
 
 def test_celery_queue_len_collector_reads_redis_at_collect_time(monkeypatch, settings):
