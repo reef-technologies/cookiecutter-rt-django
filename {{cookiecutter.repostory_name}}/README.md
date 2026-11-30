@@ -350,12 +350,12 @@ Somewhere, probably in `metrics.py`:
 
 ```python
 some_calculation_time = prometheus_client.Histogram(
-    'some_calculation_time',
-    'How Long it took to calculate something',
-    namespace='django',
-    unit='seconds',
-    labelnames=['task_type_for_example'],
-    buckets=[0.5, 1, *range(2, 30, 2), *range(30, 75, 5), *range(75, 135, 15)]
+    "some_calculation_time",
+    "How Long it took to calculate something",
+    namespace="django",
+    unit="seconds",
+    labelnames=["task_type_for_example"],
+    buckets=[0.5, 1, *range(2, 30, 2), *range(30, 75, 5), *range(75, 135, 15)],
 )
 ```
 
