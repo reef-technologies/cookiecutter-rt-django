@@ -33,6 +33,12 @@ def sentry_events(settings) -> Generator[list[Event]]:
         processor.active = was_active
 
 
+def test__settings__debug_toolbar_is_disabled(settings):
+    assert not settings.DEBUG_TOOLBAR
+    assert "debug_toolbar" not in settings.INSTALLED_APPS
+    assert "debug_toolbar.middleware.DebugToolbarMiddleware" not in settings.MIDDLEWARE
+
+
 def test__settings__celery_beat_schedule(settings):
     """Ensure that CELERY_BEAT_SCHEDULE points to existing tasks"""
 
