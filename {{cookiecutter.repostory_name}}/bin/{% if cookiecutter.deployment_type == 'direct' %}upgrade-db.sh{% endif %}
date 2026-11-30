@@ -2,8 +2,9 @@
 # Called by deploy.sh before `db` starts. When the database files are from an older
 # PostgreSQL major than the `db` image, moves the database to the new major by dump and
 # restore. The new cluster is built next to the old one and takes its place only when it
-# is complete; a failure before that starts the old database and the stopped services
-# again. See README.md, "Upgrading PostgreSQL".
+# is complete; a failure before that starts the old database again. The services stopped
+# for the upgrade start again with whichever database runs. See README.md, "Upgrading
+# PostgreSQL".
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -31,6 +32,24 @@ project_containers() {
     docker ps -q --filter "label=com.docker.compose.project=$project" "$@"
 }
 
+# Includes what a killed earlier run stopped. One-off containers are left out:
+# `docker compose run --rm` removed them when they were stopped.
+start_stopped_services() {
+    local stopped
+    stopped=$(project_containers -a --filter status=exited --filter label=com.docker.compose.oneoff=False)
+    if [ -n "$stopped" ]; then
+        # shellcheck disable=SC2086
+        docker start $stopped >/dev/null
+    fi
+}
+
+running_services() {
+    local services
+    services=$(docker ps --filter "label=com.docker.compose.project=$project" \
+        --format '{% raw %}{{.Label "com.docker.compose.service"}}{% endraw %}' | sort -u)
+    echo "${services//$'\n'/, }"
+}
+
 # Over TCP: the server that runs first-boot initialisation listens only on its socket.
 wait_until_ready() {
     local container=$1 _
@@ -47,6 +66,38 @@ wait_until_ready() {
     return 1
 }
 
+# Runs the SQL on stdin on the server in container $1, in database $2 (by default
+# POSTGRES_DB), and prints the rows.
+query() {
+    docker exec -i "$1" sh -c 'psql -U "$POSTGRES_USER" -d "${1:-$POSTGRES_DB}" -At -v ON_ERROR_STOP=1' sh "${2:-}"
+}
+
+# Prints, sorted, what holds on the server in container $1 that a dump of POSTGRES_DB does
+# not carry: roles, ALTER DATABASE and ALTER ROLE settings, the owner of the database and
+# the privileges on it.
+settings_outside_dump() {
+    query "$1" <<'SQL' | LC_ALL=C sort
+SELECT 'role ' || quote_ident(rolname) || ' exists' FROM pg_roles WHERE rolname !~ '^pg_'
+UNION ALL
+SELECT coalesce(nullif(concat_ws(' in ', 'role ' || quote_ident(r.rolname), 'database ' || quote_ident(d.datname)), ''), 'every role')
+    || ' sets ' || setting
+FROM pg_db_role_setting AS s
+LEFT JOIN pg_roles AS r ON r.oid = s.setrole
+LEFT JOIN pg_database AS d ON d.oid = s.setdatabase
+CROSS JOIN LATERAL unnest(s.setconfig) AS setting
+WHERE s.setdatabase IN (0, (SELECT oid FROM pg_database WHERE datname = current_database()))
+UNION ALL
+SELECT 'database ' || quote_ident(datname) || ' is owned by ' || quote_ident(pg_get_userbyid(datdba))
+FROM pg_database WHERE datname = current_database()
+UNION ALL
+SELECT CASE grantee WHEN 'public' THEN 'PUBLIC' ELSE quote_ident(grantee) END
+    || CASE WHEN has_database_privilege(grantee, current_database(), privilege) THEN ' has ' ELSE ' lacks ' END
+    || privilege || ' on database ' || quote_ident(current_database())
+FROM (SELECT 'public' UNION ALL SELECT rolname::text FROM pg_roles WHERE rolname !~ '^pg_') AS grantees (grantee)
+CROSS JOIN unnest(ARRAY['CONNECT', 'CREATE', 'TEMPORARY']) AS privilege;
+SQL
+}
+
 # pg_dump and pg_restore connect to this address whatever host DATABASE_URL names, so the
 # upgrade reads and writes only the bundled database.
 container_address() {
@@ -54,10 +105,13 @@ container_address() {
 }
 
 # deploy.sh uses the database right after this script, so `db` has to accept connections.
-start_upgraded_db() {
+# With the stopped services running again, deploy.sh goes on as for any release.
+start_after_upgrade() {
     docker compose up -d db
     wait_until_ready "$(docker compose ps -q db)" \
         || die "the upgraded database did not start. Deploy again once the cause shown above is fixed."
+    # deploy.sh starts every service at its end, also one that fails to start here
+    start_stopped_services || true
 }
 
 # Runs when the script stops while an upgrade is under way. db/data decides what to do:
@@ -69,9 +123,9 @@ roll_back() {
     case "$(data_mount state)" in
         pending\ *)
             data_mount clean
-            # shellcheck disable=SC2086
-            docker start "$old_db" $clients >/dev/null
-            echo "ERROR: the PostgreSQL upgrade failed before the new database replaced the old one. Nothing was upgraded: the old database and the services stopped for the upgrade are running again. Fix the cause shown above and deploy again. Until then pass --no-deps to \`docker compose run\`, see README.md, \"Upgrading PostgreSQL\"." >&2
+            docker start "$old_db" >/dev/null
+            start_stopped_services
+            echo "ERROR: the PostgreSQL upgrade failed before the new database replaced the old one. Nothing was upgraded. Services running now: $(running_services). Fix the cause shown above and deploy again. Until then pass --no-deps to \`docker compose run\`, see README.md, \"Upgrading PostgreSQL\"." >&2
             ;;
         *)
             echo "ERROR: the PostgreSQL upgrade stopped after the new database was put in place, or db/data could not be read. The old database was not started. Deploy again to finish." >&2
@@ -101,7 +155,7 @@ case "$state" in
     promoting)
         echo "Finishing a PostgreSQL upgrade: setting the old database files aside"
         data_mount promote
-        start_upgraded_db
+        start_after_upgrade
         exit 0
         ;;
     pending\ *)
@@ -123,13 +177,30 @@ wait_until_ready "$old_db" \
     || die "the db container does not serve the PostgreSQL $old_major files in db/data. Start the previous version (check out the previous commit and run \`docker compose up -d db\`), then deploy again."
 
 other_databases=$(
-    docker exec -i "$old_db" sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At' <<'SQL'
+    query "$old_db" <<'SQL'
 SELECT datname FROM pg_database WHERE NOT datistemplate AND datname NOT IN ('postgres', current_database());
 SQL
 )
 if [ -n "$other_databases" ]; then
     die "the upgrade moves only the database named in POSTGRES_DB, and this server also holds: ${other_databases//$'\n'/, }. Move them elsewhere or drop them, then deploy again; see README.md, \"Upgrading PostgreSQL\"."
 fi
+
+# `psql -U postgres` without -d connects to the `postgres` database, which is not moved.
+if [ "$(query "$old_db" <<<'SELECT current_database()')" != postgres ]; then
+    postgres_relations=$(
+        query "$old_db" postgres <<'SQL'
+SELECT quote_ident(n.nspname) || '.' || quote_ident(c.relname)
+FROM pg_class AS c JOIN pg_namespace AS n ON n.oid = c.relnamespace
+WHERE c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f') AND n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
+ORDER BY 1;
+SQL
+    )
+    if [ -n "$postgres_relations" ]; then
+        die "the upgrade moves only the database named in POSTGRES_DB, and the database postgres holds: ${postgres_relations//$'\n'/, }. Move them to POSTGRES_DB or drop them, then deploy again; see README.md, \"Upgrading PostgreSQL\"."
+    fi
+fi
+
+old_settings=$(settings_outside_dump "$old_db")
 
 # room for the new cluster: delete what an earlier upgrade left
 data_mount clean
@@ -167,6 +238,12 @@ fi
 echo "Restoring $backup into a new cluster next to the old one"
 docker compose run -d --no-deps --name "$staging" -e PGDATA="$STAGING_PGDATA" db >/dev/null
 wait_until_ready "$staging" || die "the new PostgreSQL did not start."
+# the restore does not change these, so they are checked before it
+new_settings=$(settings_outside_dump "$staging")
+missing=$(LC_ALL=C comm -23 <(printf '%s\n' "$old_settings") <(printf '%s\n' "$new_settings"))
+if [ -n "$missing" ]; then
+    die "a dump does not carry these, which hold on the PostgreSQL $old_major server but not on the new one: ${missing//$'\n'/; }. Set them up in a db/init script, which runs on the new cluster before the restore, then deploy again; see README.md, \"Upgrading PostgreSQL\"."
+fi
 staging_address=$(container_address "$staging")
 docker compose run --rm --no-deps -T -e PGHOSTADDR="$staging_address" backups ./restore-db.sh "$backup"
 # pg_restore does not gather the statistics the query planner needs
@@ -181,5 +258,5 @@ docker rm "$staging" >/dev/null
 data_mount promote
 trap - EXIT
 
-start_upgraded_db
+start_after_upgrade
 echo "Upgraded the database from PostgreSQL $old_major. Its old files stay in db/data/.upgrade-old until the next deploy."

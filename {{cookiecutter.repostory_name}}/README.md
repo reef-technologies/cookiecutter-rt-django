@@ -480,20 +480,21 @@ A `db` image does not start on the files of another major: it stops with an erro
 ## Production
 
 `deploy.sh` moves the database to the major of the `db` image by dump and restore (`bin/upgrade-db.sh`).
-Schedule the deploy that brings a new major outside peak traffic: the app is down from the dump until the deploy has finished.
+Schedule the deploy that brings a new major outside peak traffic: the app is down while the database is dumped and restored.
 
 1. It stops every service except `db` and backs up the database with `backup-db.sh` (to B2 when configured).
-2. It stops `db` and restores the backup into a new cluster in `db/data/.upgrade-new`, next to the old files.
-3. It moves the new cluster into place and the old files to `db/data/.upgrade-old`, then starts `db`.
+2. It stops `db`, creates a new cluster in `db/data/.upgrade-new` next to the old files, runs the `db/init` scripts on it and restores the backup into it.
+3. It moves the new cluster into place and the old files to `db/data/.upgrade-old`, then starts `db` and the stopped services. `deploy.sh` goes on as for any other release.
 
-The old files are not modified. If the upgrade fails or is interrupted before step 3, the old database and the stopped services start again and the deploy fails; fix the cause and deploy again.
+The old files are not modified. If the upgrade fails before step 3, the old database and the stopped services start again and the deploy fails; fix the cause and deploy again.
+If the server reboots or the upgrade is killed, for example by the OOM killer, nothing starts again: the app is down until the next deploy, which runs the upgrade again.
 Until that deploy succeeds, `docker-compose.yml` names the new image while the old database is running: `docker compose up`, and `docker compose run` without `--no-deps`, replace it with a `db` that refuses to start.
 
 Before the upgrade, check that:
 
 - The server has free disk space for a second copy of the database.
-- The PostgreSQL server holds no database other than `POSTGRES_DB`. Only that one is moved, and the upgrade refuses to start when there are others.
-- Every role that owns or is granted something is created by a `db/init` script. Roles are not part of the dump; `db/init` runs again on the new cluster, and the restore fails on objects of a role that is missing there.
+- The PostgreSQL server holds no database other than `POSTGRES_DB`, and no tables in the `postgres` database, where `psql -U postgres` without `-d` connects. Only `POSTGRES_DB` is moved, and the upgrade refuses to start otherwise.
+- Every role, every `ALTER DATABASE ... SET` and `ALTER ROLE ... SET` setting, and every `GRANT` or `REVOKE` on the database itself comes from a `db/init` script. A dump carries none of them. `db/init` runs again on the new cluster, and the upgrade stops before the restore when the new cluster lacks any of them.
 - Nothing depends on `ALTER SYSTEM` settings or on edits of `postgresql.conf` and `pg_hba.conf`. They are not carried over.
 - With B2 backups, the application key has `readFiles`: the restore reads the backup back.
 

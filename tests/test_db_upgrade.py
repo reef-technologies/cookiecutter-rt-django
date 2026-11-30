@@ -20,6 +20,8 @@ SEED_SQL = """
 CREATE TABLE item (id int PRIMARY KEY, name text);
 INSERT INTO item VALUES (1, 'first'), (2, 'second'), (3, 'third');
 """
+# A role made by hand, which a dump does not carry, and a table that it owns.
+ROLE_SQL = "CREATE ROLE reporting; CREATE TABLE report (id int); ALTER TABLE report OWNER TO reporting;"
 
 # A deployment before the upgrade: `db` as an older image ran it, a service that uses the
 # database and one that the current docker-compose.yml no longer has.
@@ -127,8 +129,8 @@ class DbUpgradeTests(unittest.TestCase):
     def upgrade(self, check=True):
         return self.run_cmd("bin/upgrade-db.sh", check=check)
 
-    def psql(self, sql):
-        return self.compose("exec", "-T", "db", "psql", "-U", "postgres", "-d", "project", "-Atc", sql).stdout.strip()
+    def psql(self, sql, database="project"):
+        return self.compose("exec", "-T", "db", "psql", "-U", "postgres", "-d", database, "-Atc", sql).stdout.strip()
 
     def wait_for_db(self):
         for _ in range(300):
@@ -169,11 +171,14 @@ class DbUpgradeTests(unittest.TestCase):
 
     def test_upgrade_from_14(self):
         self.start_old_deployment(FLAT_14)
+        old_files = self.mount_entries()
+        running = self.running_services()
         self.upgrade()
         self.assert_upgraded()
-        self.assertIn("PG_VERSION", self.mount_entries(".upgrade-old"))
-        # what used the database stays stopped until deploy.sh starts the new versions
-        self.assertEqual(self.running_services(), ["db"])
+        # a clean shutdown deletes postmaster.pid
+        self.assertEqual(self.mount_entries(".upgrade-old"), [name for name in old_files if name != "postmaster.pid"])
+        # deploy.sh goes on with the services that ran before the upgrade
+        self.assertEqual(self.running_services(), running)
         db = self.compose("ps", "-q", "db").stdout
         # the next deploy has nothing to upgrade and deletes the old files
         self.upgrade()
@@ -202,27 +207,90 @@ class DbUpgradeTests(unittest.TestCase):
         self.assert_upgraded()
 
     def test_failed_restore_starts_old_deployment_again(self):
-        # pg_dump does not carry roles, so the restore fails on the table that this one owns
-        role_sql = "CREATE ROLE reporting; CREATE TABLE report (id int); ALTER TABLE report OWNER TO reporting;"
-        self.start_old_deployment(FLAT_14, role_sql)
+        # PostgreSQL 17 dropped this extension, so the restore fails on it
+        self.start_old_deployment(FLAT_14, "CREATE EXTENSION adminpack")
+        old_files = self.mount_entries()
         running = self.running_services()
         result = self.upgrade(check=False)
         self.assertNotEqual(result.returncode, 0)
+        self.assertIn("adminpack", result.stderr)
         self.assertIn("Nothing was upgraded", result.stderr)
         self.wait_for_db()
         self.assertEqual(
-            (self.server_major(), self.items(), self.running_services()),
-            ("14", ITEMS, running),
+            (self.server_major(), self.items(), self.running_services(), self.mount_entries()),
+            ("14", ITEMS, running, old_files),
         )
-        self.assertEqual([entry for entry in self.mount_entries() if entry.startswith(".upgrade")], [])
+
+    def test_role_missing_on_new_cluster_is_refused(self):
+        self.start_old_deployment(FLAT_14, ROLE_SQL)
+        old_files = self.mount_entries()
+        running = self.running_services()
+        result = self.upgrade(check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "but not on the new one: reporting has CONNECT on database project; reporting has TEMPORARY on database"
+            " project; reporting lacks CREATE on database project; role reporting exists.",
+            result.stderr,
+        )
+        self.wait_for_db()
+        self.assertEqual(
+            (self.server_major(), self.items(), self.running_services(), self.mount_entries()),
+            ("14", ITEMS, running, old_files),
+        )
         # db/init runs on the new cluster as well, so that is where the role belongs
         (self.dir / "db/init/02-reporting.sql").write_text("CREATE ROLE reporting;\n")
         self.upgrade()
         self.assert_upgraded()
         self.assertEqual(self.psql("SELECT tableowner FROM pg_tables WHERE tablename = 'report'"), "reporting")
 
+    def test_database_settings_missing_on_new_cluster_are_refused(self):
+        settings_sql = (
+            "ALTER DATABASE project SET statement_timeout = '30s'; REVOKE CONNECT ON DATABASE project FROM PUBLIC;"
+        )
+        self.start_old_deployment(FLAT_14, settings_sql)
+        running = self.running_services()
+        result = self.upgrade(check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "but not on the new one: PUBLIC lacks CONNECT on database project;"
+            " database project sets statement_timeout=30s.",
+            result.stderr,
+        )
+        self.wait_for_db()
+        self.assertEqual((self.server_major(), self.running_services()), ("14", running))
+        (self.dir / "db/init/02-settings.sql").write_text(settings_sql + "\n")
+        self.upgrade()
+        self.assert_upgraded()
+        self.assertEqual(
+            (
+                self.psql("SHOW statement_timeout"),
+                self.psql("SELECT has_database_privilege('public', 'project', 'CONNECT')"),
+            ),
+            ("30s", "f"),
+        )
+
     def test_killed_upgrade_is_redone(self):
         self.start_old_deployment(FLAT_14)
+        running = self.running_services()
+        self.kill_upgrade_once_staging_runs()
+        self.upgrade()
+        self.assert_upgraded()
+        # the services that the killed run stopped run again
+        self.assertEqual(self.running_services(), running)
+        self.assertEqual(self.run_cmd("docker", "ps", "-aq", "--filter", f"name=^{self.staging}$").stdout, "")
+
+    def test_failed_retry_of_killed_upgrade_starts_old_deployment_again(self):
+        self.start_old_deployment(FLAT_14, ROLE_SQL)
+        running = self.running_services()
+        self.kill_upgrade_once_staging_runs()
+        result = self.upgrade(check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Nothing was upgraded", result.stderr)
+        self.wait_for_db()
+        self.assertEqual((self.server_major(), self.items(), self.running_services()), ("14", ITEMS, running))
+
+    def kill_upgrade_once_staging_runs(self):
+        """Kill bin/upgrade-db.sh as a crash would: nothing rolls back, the temporary server keeps running."""
         upgrade = subprocess.Popen(
             ["bin/upgrade-db.sh"],
             cwd=self.dir,
@@ -234,12 +302,8 @@ class DbUpgradeTests(unittest.TestCase):
         self.addCleanup(upgrade.wait)
         self.addCleanup(upgrade.kill)
         self.wait_for_staging()
-        # a crash: nothing gets to roll back, the temporary server keeps running
         os.killpg(upgrade.pid, signal.SIGKILL)
         upgrade.wait()
-        self.upgrade()
-        self.assert_upgraded()
-        self.assertEqual(self.run_cmd("docker", "ps", "-aq", "--filter", f"name=^{self.staging}$").stdout, "")
 
     def wait_for_staging(self):
         for _ in range(600):
@@ -283,6 +347,15 @@ class DbUpgradeTests(unittest.TestCase):
         result = self.upgrade(check=False)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("this server also holds: analytics", result.stderr)
+        self.assertEqual((self.server_major(), self.running_services()), ("14", running))
+
+    def test_tables_in_postgres_database_are_refused(self):
+        self.start_old_deployment(FLAT_14)
+        self.psql("CREATE TABLE audit (id int)", database="postgres")
+        running = self.running_services()
+        result = self.upgrade(check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("the database postgres holds: public.audit.", result.stderr)
         self.assertEqual((self.server_major(), self.running_services()), ("14", running))
 
 

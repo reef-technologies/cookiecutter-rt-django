@@ -1,9 +1,11 @@
 {% if cookiecutter.monitoring %}
 # db/init
 
-Scripts here run **once**, when the postgres data directory is first initialised
-(they are mounted at `/docker-entrypoint-initdb.d/`). They never run again — not on
-restarts, and not on an already-deployed database.
+Scripts here run only when a postgres data directory is initialised (they are mounted
+at `/docker-entrypoint-initdb.d/`): on the first start of `db`{% if cookiecutter.deployment_type == 'direct' %}, and when `deploy.sh`
+upgrades PostgreSQL to a new major, on the new cluster before the database is restored
+into it (see the project README, "Upgrading PostgreSQL"){% endif %}. They do not run on
+restarts or on an already-deployed database.
 
 ## Monitoring
 
@@ -35,5 +37,7 @@ predates that config, recreate it first: `docker compose up -d --force-recreate 
 that ran them, and the dashboard groups by role. To tell the application's load
 apart from another consumer (e.g. a Grafana instance querying this database
 directly), give that consumer its own role — read-only, with a
-`statement_timeout` — via an additional `02-*.sh` script here or by hand.
+`statement_timeout` — in an additional `02-*.sh` script here. On an already-deployed
+database, also run its statements by hand{% if cookiecutter.deployment_type == 'direct' %}; the script is still needed, because a major
+PostgreSQL upgrade stops when the new cluster lacks a role of the old one{% endif %}.
 {% endif %}
