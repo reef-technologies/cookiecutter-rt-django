@@ -82,6 +82,7 @@ def _resource_attributes(service_name: str) -> dict[str, str]:
     return attrs
 
 
+@functools.cache
 def instrument_before_fork() -> None:
     """Apply auto-instrumentation patches that must be installed pre-fork.
 
@@ -89,6 +90,9 @@ def instrument_before_fork() -> None:
     chain and Celery task wrapping pick up the OTel hooks at import time.
     The SDK is **not** initialised here — no spans are produced until
     ``setup_sdk_after_fork`` runs.
+
+    Web startup and Celery imports can both call this function. Forked
+    workers inherit the instrumentation and the cached result.
     """
     if _SDK_DISABLED:
         return
