@@ -199,9 +199,9 @@ class DbUpgradeTests(unittest.TestCase):
         self.wait_for_db()
         self.assertEqual(self.server_major(), self.target_major)
 
-    def test_upgrade_ignores_host_in_database_url(self):
+    def test_upgrade_ignores_database_url(self):
         # an app that keeps its data elsewhere: the upgrade must still move the bundled database only
-        self.write_env(DATABASE_URL="postgres://postgres:secret@elsewhere.invalid:5432/project")
+        self.write_env(DATABASE_URL="postgres://app:other@elsewhere.invalid:6543/elsewhere?sslmode=require")
         self.start_old_deployment(FLAT_14)
         self.upgrade()
         self.assert_upgraded()

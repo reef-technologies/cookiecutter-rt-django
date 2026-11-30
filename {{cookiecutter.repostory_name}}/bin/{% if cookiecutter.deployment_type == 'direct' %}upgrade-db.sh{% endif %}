@@ -98,10 +98,19 @@ CROSS JOIN unnest(ARRAY['CONNECT', 'CREATE', 'TEMPORARY']) AS privilege;
 SQL
 }
 
-# pg_dump and pg_restore connect to this address whatever host DATABASE_URL names, so the
-# upgrade reads and writes only the bundled database.
-container_address() {
-    docker exec "$1" hostname -i | cut -d ' ' -f 1
+# `docker compose run` connected to the server in container $1, as the role and in the
+# database that its environment sets up. The upgrade moves only the bundled database, and
+# DATABASE_URL in .env may name another server, port, role or database. libpq reads the
+# role, database and password from variables, so none of them is escaped in a URL.
+run_connected_to() {
+    local container=$1 address user database password
+    shift
+    address=$(docker exec "$container" hostname -i | cut -d ' ' -f 1)
+    user=$(docker exec "$container" printenv POSTGRES_USER)
+    database=$(query "$container" <<<'SELECT current_database()')
+    password=$(docker exec "$container" printenv POSTGRES_PASSWORD)
+    PGUSER=$user PGDATABASE=$database PGPASSWORD=$password docker compose run --rm --no-deps -T \
+        -e DATABASE_URL="postgresql://$address:5432?sslmode=disable" -e PGUSER -e PGDATABASE -e PGPASSWORD "$@"
 }
 
 # deploy.sh uses the database right after this script, so `db` has to accept connections.
@@ -221,10 +230,9 @@ if [ -n "$clients" ]; then
 fi
 
 echo "Backing up the PostgreSQL $old_major database"
-old_address=$(container_address "$old_db")
 # Without SENTRY_DSN: the Sentry hook of the backup scripts copies their output in a
 # background process, which often has not written the last line when the container exits.
-backup=$(docker compose run --rm --no-deps -T -e SENTRY_DSN= -e PGHOSTADDR="$old_address" backups ./backup-db.sh | tail -n 1)
+backup=$(run_connected_to "$old_db" -e SENTRY_DSN= backups ./backup-db.sh | tail -n 1)
 case "$backup" in
     /* | b2://*) ;;
     *) die "backup-db.sh did not print where it stored the backup; its last line was: $backup" ;;
@@ -244,8 +252,7 @@ missing=$(LC_ALL=C comm -23 <(printf '%s\n' "$old_settings") <(printf '%s\n' "$n
 if [ -n "$missing" ]; then
     die "a dump does not carry these, which hold on the PostgreSQL $old_major server but not on the new one: ${missing//$'\n'/; }. Set them up in a db/init script, which runs on the new cluster before the restore, then deploy again; see README.md, \"Upgrading PostgreSQL\"."
 fi
-staging_address=$(container_address "$staging")
-docker compose run --rm --no-deps -T -e PGHOSTADDR="$staging_address" backups ./restore-db.sh "$backup"
+run_connected_to "$staging" backups ./restore-db.sh "$backup"
 # pg_restore does not gather the statistics the query planner needs
 docker exec "$staging" sh -c 'vacuumdb -U "$POSTGRES_USER" --all --analyze-only --quiet'
 

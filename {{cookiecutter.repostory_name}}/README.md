@@ -495,6 +495,7 @@ Before the upgrade, check that:
 - The server has free disk space for a second copy of the database.
 - The PostgreSQL server holds no database other than `POSTGRES_DB`, and no tables in the `postgres` database, where `psql -U postgres` without `-d` connects. Only `POSTGRES_DB` is moved, and the upgrade refuses to start otherwise.
 - Every role, every `ALTER DATABASE ... SET` and `ALTER ROLE ... SET` setting, and every `GRANT` or `REVOKE` on the database itself comes from a `db/init` script. A dump carries none of them. `db/init` runs again on the new cluster, and the upgrade stops before the restore when the new cluster lacks any of them.
+- `POSTGRES_PASSWORD` is the current password of `POSTGRES_USER`. The upgrade logs in to both servers with them, not with `DATABASE_URL`, and the new cluster gets this password.
 - Nothing depends on `ALTER SYSTEM` settings or on edits of `postgresql.conf` and `pg_hba.conf`. They are not carried over.
 - With B2 backups, the application key has `readFiles`: the restore reads the backup back.
 
