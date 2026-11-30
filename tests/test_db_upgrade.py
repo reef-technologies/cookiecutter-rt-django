@@ -51,6 +51,24 @@ FLAT_14 = {"image": "postgres:14-alpine", "mount": "/var/lib/postgresql/data", "
 # the 17 image would add its own volume for the `data` subdirectory.
 VERSIONED_17 = {"image": "postgres:17-alpine", "mount": "/mnt/postgresql", "cluster": "/17/docker"}
 
+# Put first on PATH: once the upgrade has stopped the services, the next query of the database
+# name fails, as a transient error of `docker exec` would.
+FLAKY_DOCKER = r"""#!/bin/sh
+if [ "$1" = stop ]; then
+    touch "$FLAKY_DOCKER_STATE/stopped"
+elif [ "$1 $2" = "exec -i" ] && [ -e "$FLAKY_DOCKER_STATE/stopped" ] && [ ! -e "$FLAKY_DOCKER_STATE/failed" ]; then
+    sql=$(cat)
+    if [ "$sql" = "SELECT current_database()" ]; then
+        touch "$FLAKY_DOCKER_STATE/failed"
+        echo "Error response from daemon: simulated failure" >&2
+        exit 1
+    fi
+    printf '%s\n' "$sql" | "$REAL_DOCKER" "$@"
+    exit
+fi
+exec "$REAL_DOCKER" "$@"
+"""
+
 # Built once for all tests: Compose would build `backups` again under every project name.
 BACKUPS_IMAGE = "db-upgrade-test-backups"
 # CI hosts may not run journald, which the production compose file logs to.
@@ -219,6 +237,30 @@ class DbUpgradeTests(unittest.TestCase):
         self.assertEqual(
             (self.server_major(), self.items(), self.running_services(), self.mount_entries()),
             ("14", ITEMS, running, old_files),
+        )
+
+    def test_failed_lookup_for_backup_starts_old_deployment_again(self):
+        # with the database name missing, the backup would dump the empty `postgres` database
+        self.start_old_deployment(FLAT_14)
+        old_files = self.mount_entries()
+        running = self.running_services()
+        flaky = self.dir / "flaky-docker"
+        flaky.mkdir()
+        (flaky / "docker").write_text(FLAKY_DOCKER)
+        (flaky / "docker").chmod(0o755)
+        result = self.run_cmd(
+            "bin/upgrade-db.sh",
+            check=False,
+            PATH=f"{flaky}:{self.env['PATH']}",
+            REAL_DOCKER=shutil.which("docker"),
+            FLAKY_DOCKER_STATE=str(flaky),
+        )
+        self.assertIn("simulated failure", result.stderr)
+        self.assertIn("Nothing was upgraded", result.stderr)
+        self.wait_for_db()
+        self.assertEqual(
+            (result.returncode, self.server_major(), self.items(), self.running_services(), self.mount_entries()),
+            (1, "14", ITEMS, running, old_files),
         )
 
     def test_role_missing_on_new_cluster_is_refused(self):

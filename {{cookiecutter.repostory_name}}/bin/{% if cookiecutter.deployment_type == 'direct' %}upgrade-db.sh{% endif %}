@@ -6,6 +6,9 @@
 # for the upgrade start again with whichever database runs. See README.md, "Upgrading
 # PostgreSQL".
 set -euo pipefail
+# set -e also inside $(...): a lookup that fails in run_connected_to must stop the upgrade,
+# not leave its variable empty and let the backup connect to another database
+shopt -s inherit_errexit
 
 cd "$(dirname "$0")/.."
 
