@@ -12,6 +12,7 @@ Currently, `cookiecutter-rt-django` has no explicit versioning amd we purely rel
 
 ## [Unreleased]
 
+* Celery's `move_tasks` command moves each queue entry atomically, up to the source queue's initial length. External brokers need Redis 6.2 or newer or Valkey to run this command.
 * Direct nginx deployments send `X-XSS-Protection: 0` to disable the legacy browser filter. Django controls framing for proxied responses, and nginx sends `X-Frame-Options: DENY` for static and media files. The direct HTTPS listener and both monitoring listeners use `http2 on;`. Custom nginx images need nginx 1.29.3 or later for direct deployments and 1.25.1 or later for AWS monitoring.
 * Django uses a shared Redis or Valkey cache for allauth rate limits and Django REST Framework throttles. Development and direct deployments use database `/2` on the service selected by the existing `REDIS_HOST` and `REDIS_PORT` values. Set `CACHE_URL` if `/2` is already in use or you need a different endpoint. When merging a custom `CACHES` setting, make sure its `default` cache is shared across workers. **Existing AWS deployments updating with `cruft update`** need a reachable shared cache before rolling out the new app image. Set `CACHE_URL` in the environment's `secret.env` SSM parameter as described in `README_AWS.md`.
 * Test settings disable Django Debug Toolbar even when the development `.env` enables it.
