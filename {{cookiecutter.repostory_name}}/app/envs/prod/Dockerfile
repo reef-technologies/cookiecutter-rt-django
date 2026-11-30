@@ -27,7 +27,7 @@ COPY ./app/envs/prod/prometheus-cleanup.sh /root/src/
 RUN --mount=type=cache,target=/root/.cache/uv \
 	uv sync --frozen --no-dev --no-editable
 
-RUN ENV=prod ENV_FILL_MISSING_VALUES=1 SECRET_KEY=dummy uv run python3 manage.py collectstatic --no-input --clear
+RUN ENV=prod ENV_FILL_MISSING_VALUES=1 SECRET_KEY=dummy uv run --no-sync python3 manage.py collectstatic --no-input --clear
 
 FROM $BASE_IMAGE AS secondary-image
 ARG GIT_SHA=unknown
