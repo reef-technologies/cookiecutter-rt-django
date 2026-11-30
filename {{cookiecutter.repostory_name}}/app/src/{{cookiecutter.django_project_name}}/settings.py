@@ -561,7 +561,7 @@ STRUCTLOG_CONFIGURATION: dict[str, Any] = dict(
 structlog.configure(**STRUCTLOG_CONFIGURATION)
 
 
-def _drop_structlog_duplicates(entry: dict, hint: dict) -> dict | None:
+def _drop_structlog_duplicates[Entry](entry: Entry, hint: dict[str, Any]) -> Entry | None:
     """Drop Sentry entries already reported by LOGGING_SENTRY_PROCESSOR.
 
     structlog events also reach stdlib logging, but with `exc_info` already rendered to a string by
