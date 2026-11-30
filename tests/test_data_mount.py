@@ -50,17 +50,14 @@ class DataMountTests(unittest.TestCase):
             if path.is_file()
         }
 
-    def run_script(self, command):
-        return subprocess.run(
-            ["bash", str(SCRIPT), command],
-            env={**os.environ, "DATA_MOUNT": str(self.mount), "PG_MAJOR": TARGET_MAJOR},
-            text=True,
-            capture_output=True,
-        )
+    def run_script(self, command, pgdata=TARGET):
+        """Run the script as in the `db` image, whose PGDATA is a path in the mount."""
+        env = {"DATA_MOUNT": str(self.mount), "PG_MAJOR": TARGET_MAJOR, "PGDATA": str(self.mount / pgdata)}
+        return subprocess.run(["bash", str(SCRIPT), command], env={**os.environ, **env}, text=True, capture_output=True)
 
-    def assert_refused(self, command, message, files):
+    def assert_refused(self, command, message, files, pgdata=TARGET):
         """The command fails with `message` and leaves the mount as it was."""
-        result = self.run_script(command)
+        result = self.run_script(command, pgdata)
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn(message, result.stderr)
         self.assertEqual(self.tree(), files)
@@ -92,6 +89,25 @@ class DataMountTests(unittest.TestCase):
     def test_state_ignores_files_that_are_not_a_cluster(self):
         self.write({**cluster(TARGET, "18"), "lost+found/note": "not PostgreSQL"})
         self.assertEqual(self.run_script("state").stdout, "current\n")
+
+    def test_state_fresh_ignores_lost_found(self):
+        self.write({"lost+found/note": "not PostgreSQL"})
+        self.assertEqual(self.run_script("state").stdout, "fresh\n")
+
+    def test_state_refuses_files_where_no_image_keeps_a_cluster(self):
+        # for example, the cluster of an old deployment whose .env set PGDATA
+        files = cluster("pgdata", "14")
+        self.write(files)
+        self.assert_refused("state", "db/data holds files, such as db/data/pgdata/", files)
+
+    def test_state_refuses_pgdata_other_than_image_default(self):
+        # PGDATA of old deployments in .env, which `db` reads: a directory in the old mount, the old default
+        layouts = {"data/pgdata": cluster("pgdata", "14"), "data": cluster(FLAT, "14")}
+        for pgdata, files in layouts.items():
+            with self.subTest(pgdata=pgdata):
+                self.setUp()
+                self.write(files)
+                self.assert_refused("state", f"sets PGDATA to {self.mount / pgdata},", files, pgdata)
 
     def test_state_refuses_two_old_clusters(self):
         files = {**cluster(FLAT, "14"), **cluster("17/docker", "17")}

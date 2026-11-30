@@ -48,7 +48,11 @@ require_shut_down() {
 }
 
 state() {
-    local old major
+    local old major stray
+    # `db` keeps its cluster in PGDATA, and this script looks only where the images keep one by default
+    if [ "${PGDATA:?}" != "$TARGET" ]; then
+        die "the db service sets PGDATA to $PGDATA, which deploy.sh does not support: it finds the database files only where the db images keep them by default. Move them there and remove PGDATA from .env, see README.md, \"Upgrading PostgreSQL\"."
+    fi
     old=$(old_clusters)
     if [ -s "$TARGET/PG_VERSION" ]; then
         if [ -n "$old" ]; then
@@ -62,6 +66,11 @@ state() {
         # an empty mount with upgrade leftovers is not a new deployment: `db` would start empty
         if [ -e "$NEW" ] || [ -e "$OLD" ]; then
             die "db/data holds no PostgreSQL cluster in place, only what an upgrade left in $(host_path "$NEW") or $(host_path "$OLD"). Put the cluster to use back in place, see README.md, \"Upgrading PostgreSQL\"."
+        fi
+        # nor is a mount with other files, which may be a cluster where this script does not look
+        stray=$(find "$MOUNT" -mindepth 1 -path "$MOUNT/lost+found" -prune -o -type f -print -quit)
+        if [ -n "$stray" ]; then
+            die "db/data holds files, such as $(host_path "$stray"), but no PostgreSQL cluster directly in db/data or in db/data/<major>/docker, where the db images keep one. Move the cluster there, see README.md, \"Upgrading PostgreSQL\"."
         fi
         echo fresh
         return
