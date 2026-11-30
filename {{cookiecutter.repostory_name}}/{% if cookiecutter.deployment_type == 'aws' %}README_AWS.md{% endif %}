@@ -129,6 +129,10 @@ In case you need to add confidential files (like a GCP credentials file) you can
 These will only be accessible to people that access to AWS or EC2 machines, not to people who have access to this repository.
 One such parameter, namely `/application/{{ cookiecutter.aws_project_name }}/{env}/secret.env` is treated specially - if it exists (it doesn't by default) its contents are appended to `.env` during EC2 machine provisioning - this is a convenient way of supplying pieces of confidential information, like external systems' access keys to `.env`.
 
+## Shared Django cache
+
+Point all app instances in an environment at the same writable external Redis or Valkey endpoint. Add `CACHE_URL` to the environment's `secret.env` SSM parameter, for example `CACHE_URL=rediss://cache.internal:6379/2` for a TLS-enabled endpoint that supports database `/2`. Refresh the EC2 instances to load the new value.
+
 {% if cookiecutter.observability %}
 ## Observability
 

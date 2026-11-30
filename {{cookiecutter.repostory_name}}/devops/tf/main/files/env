@@ -105,6 +105,7 @@ CSP_REPORT_ONLY_TRUSTED_TYPES="'default'"
 
 REDIS_HOST=redis
 REDIS_PORT=6379
+# Set CACHE_URL to the shared Redis or Valkey endpoint in the environment's secret.env SSM parameter.
 
 {% if cookiecutter.use_celery %}
 CELERY_BROKER_URL=redis://redis:6379/0

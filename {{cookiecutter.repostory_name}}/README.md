@@ -21,6 +21,10 @@ uv run manage.py wait_for_database --timeout 10
 uv run manage.py migrate
 uv run manage.py runserver
 ```
+
+## Shared Django cache
+
+Django uses the bundled Redis or Valkey service as its default cache, so allauth rate limits and Django REST Framework throttles share state across workers. The cache defaults to database `/2` on `REDIS_HOST:REDIS_PORT`. Set `CACHE_URL` in `.env` to use another endpoint or database.
 {% if cookiecutter.deployment_type == 'direct' %}
 
 # Setup production environment (git deployment)
