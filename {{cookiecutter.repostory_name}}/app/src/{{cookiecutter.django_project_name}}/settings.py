@@ -181,6 +181,8 @@ if CORS_ENABLED := env.bool("CORS_ENABLED"):
     CORS_ALLOW_ALL_ORIGINS = env.bool("CORS_ALLOW_ALL_ORIGINS")
 
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+# django-structlog logs the request IP via its django-ipware dependency; read only REMOTE_ADDR
+# so clients cannot spoof the logged IP with forwarding headers
 IPWARE_META_PRECEDENCE_ORDER = ("REMOTE_ADDR",)
 
 {% if cookiecutter.csp_enabled %}
@@ -493,7 +495,7 @@ LOGGING = {
     },
     "filters": {
         "exclude_pidbox_notifications": {
-            # these are notifications about Flower pinging workers
+            # pidbox control messages, e.g. pings from Flower and the `celery status` health check
             "()": CallbackFilter,
             "callback": _exclude_pidbox_notifications,
         },
