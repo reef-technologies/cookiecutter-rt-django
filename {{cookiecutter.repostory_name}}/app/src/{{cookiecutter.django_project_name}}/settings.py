@@ -485,6 +485,9 @@ LOGGING_FOREIGN_PRE_CHAIN = [
 def _exclude_pidbox_notifications(record: logging.LogRecord) -> bool:
     return "pidbox received method" not in record.getMessage()
 
+
+LOG_LEVEL = env.str("LOG_LEVEL", default="DEBUG" if ENV == "backend-dev" else "INFO").strip().upper()
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
@@ -511,11 +514,12 @@ LOGGING = {
         "console": {
             "class": "logging.StreamHandler",
             "formatter": "console" if DEBUG else "json",
+            "level": LOG_LEVEL,
         },
     },
     "root": {
         "handlers": ["console"],
-        "level": "DEBUG",
+        "level": LOG_LEVEL,
     },
     "loggers": {
         **{

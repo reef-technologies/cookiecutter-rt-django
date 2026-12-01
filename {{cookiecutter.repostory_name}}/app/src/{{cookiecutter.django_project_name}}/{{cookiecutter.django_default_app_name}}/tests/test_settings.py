@@ -1,6 +1,11 @@
 import logging
+import os
+import subprocess
+import sys
 from collections.abc import Generator
 from importlib import import_module
+from pathlib import Path
+from textwrap import dedent
 
 import pytest
 import sentry_sdk
@@ -37,6 +42,50 @@ def test__settings__debug_toolbar_is_disabled(settings):
     assert not settings.DEBUG_TOOLBAR
     assert "debug_toolbar" not in settings.INSTALLED_APPS
     assert "debug_toolbar.middleware.DebugToolbarMiddleware" not in settings.MIDDLEWARE
+
+
+@pytest.mark.parametrize(
+    ("environment", "log_level", "expected_debug", "expected_info"),
+    [
+        ("backend-prod", None, False, True),
+        ("backend-dev", None, True, True),
+        ("backend-prod", " debug ", True, True),
+        ("backend-prod", "WARNING", False, False),
+    ],
+)
+def test_log_level_controls_application_output(environment, log_level, expected_debug, expected_info):
+    script = dedent("""
+        import logging
+
+        import django
+
+        django.setup()
+        logging.getLogger("urllib3.connectionpool").debug("test HTTP debug message")
+        logging.getLogger("celery.task").info("test worker info message")
+        logging.getLogger("urllib3.connectionpool").warning("test HTTP warning message")
+        """)
+    env = {
+        **os.environ,
+        "DJANGO_SETTINGS_MODULE": "{{cookiecutter.django_project_name}}.settings",
+        "ENV": environment,
+        "DEBUG": "0",
+    }
+    env.pop("LOG_LEVEL", None)
+    if log_level is not None:
+        env["LOG_LEVEL"] = log_level
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=Path(__file__).resolve().parents[3],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+
+    assert ("test HTTP debug message" in result.stderr) is expected_debug
+    assert ("test worker info message" in result.stderr) is expected_info
+    assert "test HTTP warning message" in result.stderr
 
 
 def test__settings__celery_beat_schedule(settings):
