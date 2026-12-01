@@ -1,7 +1,20 @@
 import logging
+{% if not cookiecutter.use_channels %}
+import runpy
+from datetime import timedelta
+{% endif %}
 from io import StringIO
+{% if not cookiecutter.use_channels %}
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+{% endif %}
 
 import pytest
+{% if not cookiecutter.use_channels %}
+from gunicorn.config import Config
+from gunicorn.glogging import Logger, SafeAtoms
+{% endif %}
 
 from {{cookiecutter.django_project_name}}.{{cookiecutter.django_default_app_name}}.redaction import redact_query, redact_request_line, redact_url
 
@@ -74,3 +87,43 @@ def test_request_logs_mask_sensitive_query_values(client, caplog):
         (record.msg["event"], record.msg["request"]) for record in caplog.records if record.name == logger_name
     ] == [("request_started", "GET /alive/?code=XXX&page=2"), ("request_finished", "GET /alive/?code=XXX&page=2")]
     assert "test-secret" not in caplog.text
+{% if not cookiecutter.use_channels %}
+
+
+@pytest.fixture
+def gunicorn_config():
+    return runpy.run_path(str(Path(__file__).resolve().parents[4] / "envs/prod/gunicorn.conf.py"))
+
+
+def test_gunicorn_access_log_masks_sensitive_query_values(gunicorn_config):
+    cfg = Config()
+    cfg.set("access_log_format", gunicorn_config["access_log_format"])
+    log = gunicorn_config["logger_class"](cfg)
+    environ = {
+        "REQUEST_METHOD": "GET",
+        "RAW_URI": "/alive/?token=test-secret&page=2",
+        "PATH_INFO": "/alive/",
+        "QUERY_STRING": "token=test-secret&page=2",
+        "SERVER_PROTOCOL": "HTTP/1.1",
+        "HTTP_REFERER": "https://example.com/login/?next=/test-secret",
+    }
+    req = SimpleNamespace(headers=[("X-REAL-IP", "198.51.100.10"), ("REFERER", environ["HTTP_REFERER"])])
+    resp = SimpleNamespace(status="200 OK", sent=2, headers=[])
+
+    atoms = log.atoms(resp, req, environ, timedelta(milliseconds=5))
+    line = cfg.access_log_format % SafeAtoms(atoms)
+
+    assert line.startswith("198.51.100.10 ")
+    assert '"GET /alive/?token=XXX&page=2 HTTP/1.1" 200 2 "https://example.com/login/?next=XXX"' in line
+    assert atoms["q"] == "token=XXX&page=2"
+    assert atoms["{raw_uri}e"] == "/alive/?token=XXX&page=2"
+    assert "test-secret" not in str(atoms)
+
+
+def test_gunicorn_error_log_masks_request_uri(gunicorn_config):
+    log = gunicorn_config["logger_class"](Config())
+    with patch.object(Logger, "exception") as exception:
+        log.exception("Error handling request %s", "/alive/?token=test-secret")
+
+    exception.assert_called_once_with("Error handling request %s", "/alive/?token=XXX")
+{% endif %}
