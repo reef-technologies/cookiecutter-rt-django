@@ -28,7 +28,7 @@ Django uses the bundled Redis or Valkey service as its default cache, so cached 
 
 ## Sensitive values in logs
 
-Logs replace the values of sensitive query parameters, such as `password`, `token`, `code` or `state`, with `XXX`. This covers the django-structlog request logs{% if not cookiecutter.use_channels %}, gunicorn access and error logs{% endif %} and the development server log. The parameter names are listed in `app/src/{{cookiecutter.django_project_name}}/{{cookiecutter.django_default_app_name}}/redaction.py`. Values in URL paths are not masked.
+Logs replace the values of sensitive query parameters, such as `password`, `token`, `code` or `state`, with `XXX`. This covers the django-structlog request logs{% if not cookiecutter.use_channels %}, gunicorn access and error logs{% endif %}{% if cookiecutter.observability %}, OpenTelemetry HTTP spans{% endif %} and the development server log. The parameter names are listed in `app/src/{{cookiecutter.django_project_name}}/{{cookiecutter.django_default_app_name}}/redaction.py`. Values in URL paths are not masked.
 {% if cookiecutter.deployment_type == 'direct' %}
 
 # Setup production environment (git deployment)

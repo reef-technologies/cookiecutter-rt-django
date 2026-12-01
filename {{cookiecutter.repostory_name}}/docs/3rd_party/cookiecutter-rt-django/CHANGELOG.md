@@ -12,6 +12,7 @@ Currently, `cookiecutter-rt-django` has no explicit versioning amd we purely rel
 
 ## [Unreleased]
 
+* OpenTelemetry Django, `requests` and `urllib3` spans mask sensitive query values in their URL and query attributes.
 * Without Channels, gunicorn writes its access log again: the template set `access_logfile`, which gunicorn ignores, instead of `accesslog`. The access and error logs mask sensitive query values in the request line, query string and referer. With Channels, the unused setting is removed and django-structlog still logs each request.
 * django-structlog request logs and the development server log mask the values of sensitive query parameters, such as `password`, `token`, `code` or `state`. The parameter names are listed in the new `redaction.py` module of the default app.
 * The production Django image installs `wget` only when Celery and Flower are enabled, since only the Flower health check uses it.
