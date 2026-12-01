@@ -32,10 +32,13 @@ RUN ENV=prod ENV_FILL_MISSING_VALUES=1 SECRET_KEY=dummy uv run --no-sync python3
 FROM $BASE_IMAGE AS secondary-image
 ARG GIT_SHA=unknown
 LABEL builder=false
+{% if cookiecutter.use_celery and cookiecutter.use_flower %}
 
+# wget is used by the celery-flower health check
 RUN apt-get update \
 	&& apt-get install -y wget \
 	&& rm -rf /var/lib/apt/lists/*
+{% endif %}
 
 WORKDIR /root/src/
 ENV PYTHONUNBUFFERED=1
