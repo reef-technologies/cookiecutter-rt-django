@@ -12,6 +12,7 @@ Currently, `cookiecutter-rt-django` has no explicit versioning amd we purely rel
 
 ## [Unreleased]
 
+* The dead letter queue warning logs the task name, task ID and exception type instead of the task arguments, exception and traceback info.
 * Alloy masks sensitive query values in the `request`, `upstream` and `referrer` fields of nginx error logs. **Existing projects on AWS** should apply Terraform and refresh the backend instances, which load the Alloy configuration at boot.
 * OpenTelemetry Django, `requests` and `urllib3` spans mask sensitive query values in their URL and query attributes.
 * Without Channels, gunicorn writes its access log again: the template set `access_logfile`, which gunicorn ignores, instead of `accesslog`. The access and error logs mask sensitive query values in the request line, query string and referer. With Channels, the unused setting is removed and django-structlog still logs each request.

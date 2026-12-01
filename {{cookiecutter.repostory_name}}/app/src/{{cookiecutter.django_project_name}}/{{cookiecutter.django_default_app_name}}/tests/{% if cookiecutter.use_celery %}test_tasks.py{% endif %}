@@ -1,0 +1,40 @@
+import logging
+
+from celery import Celery
+
+from {{cookiecutter.django_project_name}}.{{cookiecutter.django_default_app_name}}.tasks import send_to_dead_letter_queue
+
+
+def test_dead_letter_warning_omits_task_payload_and_exception_details(monkeypatch, caplog):
+    # Celery prefers these variables over the broker passed to the app.
+    monkeypatch.setenv("CELERY_BROKER_READ_URL", "memory://")
+    monkeypatch.setenv("CELERY_BROKER_WRITE_URL", "memory://")
+    logger_name = "{{cookiecutter.django_project_name}}.{{cookiecutter.django_default_app_name}}.tasks"
+    task_id = "failed-task-id"
+
+    with Celery("dead_letter_test", broker="memory://", set_as_current=False) as app:
+
+        @app.task(on_failure=send_to_dead_letter_queue)
+        def failing_task(value, *, label):
+            raise RuntimeError(f"private exception message for {value} and {label}")
+
+        args, kwargs = ["private argument"], {"label": "private keyword argument"}
+        with caplog.at_level(logging.WARNING, logger=logger_name):
+            result = failing_task.apply(args, kwargs, task_id=task_id, throw=False)
+        assert result.failed()
+
+        with app.connection_for_read() as connection, connection.SimpleQueue("dead_letter") as queue:
+            message = queue.get(block=False)
+            assert message.headers["task"] == failing_task.name
+            assert message.payload[:2] == [args, kwargs]
+            message.ack()
+
+    (warning,) = [record.msg for record in caplog.records if record.name == logger_name]
+    assert {name: warning[name] for name in ("event", "task", "task_id", "exc_type")} == {
+        "event": "Sending failed task to dead letter queue",
+        "task": failing_task.name,
+        "task_id": task_id,
+        "exc_type": "RuntimeError",
+    }
+    assert not {"args", "kwargs", "exc", "einfo", "exception"} & warning.keys()
+    assert "private" not in str(warning)

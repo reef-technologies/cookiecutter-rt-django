@@ -288,6 +288,8 @@ There is a special queue named `dead_letter` that is used to store tasks
 that failed for some reason.
 
 A task should be annotated with `on_failure=send_to_dead_letter_queue`.
+The warning logged for each failed task names the task, its ID and the exception type.
+It leaves out the task arguments and the exception message, which can contain sensitive data.
 Once the reason of tasks failure is fixed, the task can be re-processed
 by moving tasks from dead letter queue to the main one ("celery"):
 

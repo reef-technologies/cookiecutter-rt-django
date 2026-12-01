@@ -7,19 +7,17 @@ from {{cookiecutter.django_project_name}}.celery import app
 logger = structlog.wrap_logger(get_task_logger(__name__))
 
 
-def send_to_dead_letter_queue(task: Task, exc, task_id, args, kwargs, einfo):
+def send_to_dead_letter_queue(task: Task, exc, task_id, args, kwargs, einfo):  # noqa: ARG001
     """Hook to put a task into dead letter queue when it fails."""
     if task.app.conf.task_always_eager:
         return  # do not run failed task again in eager mode
 
+    # Task arguments and exception messages can contain sensitive data, so log only identifiers.
     logger.warning(
         "Sending failed task to dead letter queue",
-        task=task,
-        exc=exc,
+        task=task.name,
+        exc_type=type(exc).__name__,
         task_id=task_id,
-        args=args,
-        kwargs=kwargs,
-        einfo=einfo,
     )
     task.apply_async(args=args, kwargs=kwargs, queue="dead_letter")
 
