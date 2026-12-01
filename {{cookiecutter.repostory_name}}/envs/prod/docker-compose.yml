@@ -1,5 +1,3 @@
-version: '3.7'
-
 {% if cookiecutter.observability %}
 x-otel-common-envs: &otel-common-envs
   OTEL_SERVICE_NAMESPACE: ${OTEL_SERVICE_NAMESPACE:-{{cookiecutter.repostory_name}}}
