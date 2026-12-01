@@ -24,7 +24,7 @@ uv run manage.py runserver
 
 ## Shared Django cache
 
-Django uses the bundled Redis or Valkey service as its default cache, so allauth rate limits and Django REST Framework throttles share state across workers. The cache defaults to database `/2` on `REDIS_HOST:REDIS_PORT`. Set `CACHE_URL` in `.env` to use another endpoint or database.
+Django uses the bundled Redis or Valkey service as its default cache, so cached state is shared across workers{% if cookiecutter.use_allauth or cookiecutter.use_rest_framework %}, including {% if cookiecutter.use_allauth %}allauth rate limits{% endif %}{% if cookiecutter.use_allauth and cookiecutter.use_rest_framework %} and {% endif %}{% if cookiecutter.use_rest_framework %}Django REST Framework throttles{% endif %}{% endif %}. The cache defaults to database `/2` on `REDIS_HOST:REDIS_PORT`. Set `CACHE_URL` in `.env` to use another endpoint or database.
 {% if cookiecutter.deployment_type == 'direct' %}
 
 # Setup production environment (git deployment)
@@ -291,9 +291,9 @@ by moving tasks from dead letter queue to the main one ("celery"):
 
 If tasks fails again, it will be put back to dead letter queue.
 
-To flush add tasks in specific queue, use
+To flush all tasks in a specific queue, use
 
-    manage.py flush_tasks "dead_letter"
+    manage.py flush_queue "dead_letter"
 </details>
 
 {% endif %}
@@ -404,7 +404,7 @@ Backups are managed by `backups` container.
 
 ## Local volume
 
-By default, backups will be created [periodically](backups/backup.cron) and stored in `backups` volume.
+By default, backups will be created [periodically](backups/cron.d/backup) and stored in `backups` volume.
 
 ### Backups rotation
 Set env var:
