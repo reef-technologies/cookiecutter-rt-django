@@ -12,6 +12,7 @@ Currently, `cookiecutter-rt-django` has no explicit versioning amd we purely rel
 
 ## [Unreleased]
 
+* The CSP option omits blank directives, blocks inline style attributes explicitly, and emits Trusted Types and report-only directives only when configured. **Existing projects updating with `cruft update`** should merge the new CSP defaults into their local and deployed `.env` files, keeping deliberate overrides. On AWS, apply Terraform and refresh the backend instances.
 * CI builds the production Django image and runs `nginx -t` on the rendered deployment configurations with temporary TLS certificates. The production Dockerfile copies the Celery entrypoint and Prometheus cleanup script only when their respective features are enabled.
 * Celery's `move_tasks` command moves each queue entry atomically, up to the source queue's initial length. External brokers need Redis 6.2 or newer or Valkey to run this command.
 * Direct nginx deployments send `X-XSS-Protection: 0` to disable the legacy browser filter. Django controls framing for proxied responses, and nginx sends `X-Frame-Options: DENY` for static and media files. The direct HTTPS listener and both monitoring listeners use `http2 on;`. Custom nginx images need nginx 1.29.3 or later for direct deployments and 1.25.1 or later for AWS monitoring.

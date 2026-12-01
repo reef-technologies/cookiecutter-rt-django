@@ -1,3 +1,6 @@
+{% if cookiecutter.csp_enabled %}
+import json
+{% endif %}
 import logging
 import os
 import subprocess
@@ -88,6 +91,75 @@ def test_log_level_controls_application_output(environment, log_level, expected_
     assert "test HTTP warning message" in result.stderr
 
 
+{% if cookiecutter.csp_enabled %}
+@pytest.mark.parametrize(
+    ("environment", "overrides"),
+    [
+        ("dev", {}),
+        ("prod", {}),
+        (
+            "dev",
+            {
+                "CSP_REQUIRE_TRUSTED_TYPES_FOR": "'script'",
+                "CSP_TRUSTED_TYPES": "default",
+                "CSP_REPORT_ONLY_CONNECT_SRC": "'none'",
+                "CSP_REPORT_ONLY_REPORT_URI": "/csp-report/",
+            },
+        ),
+    ],
+)
+def test_csp_headers_from_env_template(environment, overrides):
+    script = dedent("""
+        import json
+        import sys
+
+        import django
+        from django.test import Client
+        from environ import Env
+
+        Env.read_env(sys.argv[1])
+        django.setup()
+        response = Client().get("/alive/", secure=True)
+        assert response.status_code == 200
+        print(json.dumps([
+            response["Content-Security-Policy"],
+            response.get("Content-Security-Policy-Report-Only"),
+        ]))
+        """)
+    env = {key: value for key, value in os.environ.items() if not key.startswith("CSP_")}
+    env.update(overrides)
+    env["DJANGO_SETTINGS_MODULE"] = "{{cookiecutter.django_project_name}}.{{cookiecutter.django_default_app_name}}.tests.settings"
+    result = subprocess.run(
+        [sys.executable, "-c", script, f"../../envs/{environment}/.env.template"],
+        cwd=Path(__file__).resolve().parents[3],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    enforced, report_only = json.loads(result.stdout)
+    enforced_directives = dict(directive.split(" ", 1) for directive in enforced.split("; ") if " " in directive)
+    assert enforced_directives["default-src"] == "'none'"
+    assert enforced_directives["script-src"] == "'self'"
+    assert enforced_directives["style-src"] == "'self'"
+    assert enforced_directives["style-src-attr"] == "'none'"
+    assert enforced_directives["img-src"] == "'self' data:"
+    assert set(enforced_directives).isdisjoint({"sandbox", "script-src-elem", "style-src-elem", "report-to", "report-uri"})
+    assert {directive for directive in enforced.split("; ") if " " not in directive} == (
+        {"upgrade-insecure-requests"} if environment == "prod" else set()
+    )
+
+    if overrides:
+        assert enforced_directives["require-trusted-types-for"] == "'script'"
+        assert enforced_directives["trusted-types"] == "default"
+        assert set(report_only.split("; ")) == {"connect-src 'none'", "report-uri /csp-report/"}
+    else:
+        assert {"require-trusted-types-for", "trusted-types"}.isdisjoint(enforced_directives)
+        assert report_only is None
+
+
+{% endif %}
 def test__settings__celery_beat_schedule(settings):
     """Ensure that CELERY_BEAT_SCHEDULE points to existing tasks"""
 

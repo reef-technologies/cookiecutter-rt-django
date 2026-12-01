@@ -50,57 +50,61 @@ OTEL_DEPLOYMENT_ENVIRONMENT=${deployment_environment}
 MEDIA_ROOT=/var/media
 
 {% if cookiecutter.csp_enabled %}
-CSP_EXCLUDE_URL_PREFIXES=  # URLs starting with these prefixes will not receive CSP headers (e.g., '/admin')
-CSP_DEFAULT_SRC="'none'"  # the default fallback for other resource directives
-CSP_SCRIPT_SRC="'self'"  # sources for JavaScript
-CSP_SCRIPT_SRC_ATTR="'none'"  # sources for inline event handlers (e.g., onclick)
-CSP_SCRIPT_SRC_ELEM=  # sources for <script> elements (blocks and requests)
-CSP_IMG_SRC="'self',data:"  # sources for images
-CSP_OBJECT_SRC="'none'"  # plugins like <object> or <embed>
-CSP_MEDIA_SRC="'self'"  # sources for video and audio
-CSP_FRAME_SRC="'self'"  # sources for nested browsing contexts (iframes)
-CSP_FONT_SRC="'self'"  # sources for fonts
-CSP_CONNECT_SRC="'self'"  # origins to which scripts can connect (e.g., fetch, XHR)
-CSP_STYLE_SRC="'self'"  # sources for stylesheets
-CSP_STYLE_SRC_ATTR="'self'"  # sources for inline styles on individual DOM elements
-CSP_STYLE_SRC_ELEM=  # sources for <style> and <link rel="stylesheet"> elements
-CSP_BASE_URI="'self'"  # URLs allowed in a page <base> element
-CSP_FRAME_ANCESTORS="'none'"  # parents that may embed a page (used for clickjacking defense)
-CSP_FORM_ACTION="'self'"  # allowed endpoints for <form> submissions
-CSP_SANDBOX=  # enable a sandbox for the requested resource (similar to iframe sandbox)
-CSP_REPORT_URI=  # the URL where violations are reported
-CSP_REPORT_TO=  # the URL where violations are reported
-CSP_MANIFEST_SRC="'self'"  # sources for application manifest files
-CSP_WORKER_SRC="'self'"  # sources for Worker, SharedWorker, or ServiceWorker scripts
-CSP_UPGRADE_INSECURE_REQUESTS=1  # rewrite HTTP URLs as HTTPS
-CSP_REQUIRE_TRUSTED_TYPES_FOR="'script'"  # Trusted Types for DOM XSS injection sinks
-CSP_TRUSTED_TYPES="'default'"  # Trusted Type policy names
+# URLs starting with these prefixes will not receive CSP headers (e.g., '/admin')
+CSP_EXCLUDE_URL_PREFIXES=
+# the default fallback for other resource directives
+CSP_DEFAULT_SRC="'none'"
+# sources for JavaScript
+CSP_SCRIPT_SRC="'self'"
+# sources for inline event handlers (e.g., onclick)
+CSP_SCRIPT_SRC_ATTR="'none'"
+# sources for <script> elements (blocks and requests)
+CSP_SCRIPT_SRC_ELEM=
+# sources for images
+CSP_IMG_SRC="'self',data:"
+# plugins like <object> or <embed>
+CSP_OBJECT_SRC="'none'"
+# sources for video and audio
+CSP_MEDIA_SRC="'self'"
+# sources for nested browsing contexts (iframes)
+CSP_FRAME_SRC="'self'"
+# sources for fonts
+CSP_FONT_SRC="'self'"
+# origins to which scripts can connect (e.g., fetch, XHR)
+CSP_CONNECT_SRC="'self'"
+# sources for stylesheets
+CSP_STYLE_SRC="'self'"
+# sources for inline styles on individual DOM elements
+CSP_STYLE_SRC_ATTR="'none'"
+# sources for <style> and <link rel="stylesheet"> elements
+CSP_STYLE_SRC_ELEM=
+# URLs allowed in a page <base> element
+CSP_BASE_URI="'self'"
+# parents that may embed a page (used for clickjacking defense)
+CSP_FRAME_ANCESTORS="'none'"
+# allowed endpoints for <form> submissions
+CSP_FORM_ACTION="'self'"
+# enable a sandbox for the requested resource (similar to iframe sandbox)
+CSP_SANDBOX=
+# URLs where violations are reported
+CSP_REPORT_URI=
+# Reporting API endpoint group name
+CSP_REPORT_TO=
+# sources for application manifest files
+CSP_MANIFEST_SRC="'self'"
+# sources for Worker, SharedWorker, or ServiceWorker scripts
+CSP_WORKER_SRC="'self'"
+# rewrite HTTP URLs as HTTPS
+CSP_UPGRADE_INSECURE_REQUESTS=1
 
-CSP_REPORT_ONLY_EXCLUDE_URL_PREFIXES=
-CSP_REPORT_ONLY_DEFAULT_SRC="'none'"
-CSP_REPORT_ONLY_SCRIPT_SRC="'self'"
-CSP_REPORT_ONLY_SCRIPT_SRC_ATTR="'none'"
-CSP_REPORT_ONLY_SCRIPT_SRC_ELEM=
-CSP_REPORT_ONLY_IMG_SRC="'self',data:"
-CSP_REPORT_ONLY_OBJECT_SRC="'none'"
-CSP_REPORT_ONLY_MEDIA_SRC="'self'"
-CSP_REPORT_ONLY_FRAME_SRC="'self'"
-CSP_REPORT_ONLY_FONT_SRC="'self'"
-CSP_REPORT_ONLY_CONNECT_SRC="'self'"
-CSP_REPORT_ONLY_STYLE_SRC="'self'"
-CSP_REPORT_ONLY_STYLE_SRC_ATTR="'self'"
-CSP_REPORT_ONLY_STYLE_SRC_ELEM=
-CSP_REPORT_ONLY_BASE_URI="'self'"
-CSP_REPORT_ONLY_FRAME_ANCESTORS="'none'"
-CSP_REPORT_ONLY_FORM_ACTION="'self'"
-CSP_REPORT_ONLY_SANDBOX=
-CSP_REPORT_ONLY_REPORT_URI=
-CSP_REPORT_ONLY_REPORT_TO=
-CSP_REPORT_ONLY_MANIFEST_SRC="'self'"
-CSP_REPORT_ONLY_WORKER_SRC="'self'"
-CSP_REPORT_ONLY_UPGRADE_INSECURE_REQUESTS=1
-CSP_REPORT_ONLY_REQUIRE_TRUSTED_TYPES_FOR="'script'"
-CSP_REPORT_ONLY_TRUSTED_TYPES="'default'"
+# Enable Trusted Types once the application can supply Trusted Types values.
+# CSP_REQUIRE_TRUSTED_TYPES_FOR="'script'"
+# CSP_TRUSTED_TYPES=default
+
+# Add CSP_REPORT_ONLY_* directives to monitor a candidate policy.
+# CSP_REPORT_ONLY_CONNECT_SRC="'none'"
+# Set the report URI to an endpoint provided by the project.
+# CSP_REPORT_ONLY_REPORT_URI=/csp-report/
 {% endif %}
 
 REDIS_HOST=redis

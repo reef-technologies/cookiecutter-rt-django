@@ -184,65 +184,53 @@ SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 IPWARE_META_PRECEDENCE_ORDER = ("REMOTE_ADDR",)
 
 {% if cookiecutter.csp_enabled %}
-CONTENT_SECURITY_POLICY = {
-    "EXCLUDE_URL_PREFIXES": env.tuple("CSP_EXCLUDE_URL_PREFIXES"),
-    "DIRECTIVES": {
-        "default-src": env.tuple("CSP_DEFAULT_SRC"),
-        "script-src": env.tuple("CSP_SCRIPT_SRC"),
-        "script-src-attr": env.tuple("CSP_SCRIPT_SRC_ATTR"),
-        "script-src-elem": env.tuple("CSP_SCRIPT_SRC_ELEM"),
-        "img-src": env.tuple("CSP_IMG_SRC"),
-        "object-src": env.tuple("CSP_OBJECT_SRC"),
-        "media-src": env.tuple("CSP_MEDIA_SRC"),
-        "frame-src": env.tuple("CSP_FRAME_SRC"),
-        "font-src": env.tuple("CSP_FONT_SRC"),
-        "connect-src": env.tuple("CSP_CONNECT_SRC"),
-        "style-src": env.tuple("CSP_STYLE_SRC"),
-        "style-src-attr": env.tuple("CSP_STYLE_SRC_ATTR"),
-        "style-src-elem": env.tuple("CSP_STYLE_SRC_ELEM"),
-        "base-uri": env.tuple("CSP_BASE_URI"),
-        "frame-ancestors": env.tuple("CSP_FRAME_ANCESTORS"),
-        "form-action": env.tuple("CSP_FORM_ACTION"),
-        "sandbox": env.tuple("CSP_SANDBOX"),
-        "report-uri": env.str("CSP_REPORT_URI"),
-        "report-to": env.str("CSP_REPORT_TO"),
-        "manifest-src": env.tuple("CSP_MANIFEST_SRC"),
-        "worker-src": env.tuple("CSP_WORKER_SRC"),
-        "upgrade-insecure-requests": env.bool("CSP_UPGRADE_INSECURE_REQUESTS"),
-        "require-trusted-types-for": env.tuple("CSP_REQUIRE_TRUSTED_TYPES_FOR"),
-        "trusted-types": env.tuple("CSP_TRUSTED_TYPES"),
-    },
-}
+def _csp_policy(prefix: str, *, default_src: tuple[str, ...] | None = None) -> dict[str, Any]:
+    directives: dict[str, tuple[str, ...] | str | bool | None] = {}
+    for directive in (
+        "default-src",
+        "script-src",
+        "script-src-attr",
+        "script-src-elem",
+        "img-src",
+        "object-src",
+        "media-src",
+        "frame-src",
+        "font-src",
+        "connect-src",
+        "style-src",
+        "style-src-attr",
+        "style-src-elem",
+        "base-uri",
+        "frame-ancestors",
+        "form-action",
+        "sandbox",
+        "manifest-src",
+        "worker-src",
+        "require-trusted-types-for",
+        "trusted-types",
+    ):
+        env_name = prefix + directive.upper().replace("-", "_")
+        sources = env.tuple(env_name, cast=str.strip, default=())
+        # django-csp serializes empty tuples as bare directives. None also
+        # suppresses django-csp's implicit default-src for partial policies.
+        directives[directive] = tuple(filter(None, sources)) or None
 
-CONTENT_SECURITY_POLICY_REPORT_ONLY = {
-    "EXCLUDE_URL_PREFIXES": env.tuple("CSP_REPORT_ONLY_EXCLUDE_URL_PREFIXES"),
-    "DIRECTIVES": {
-        "default-src": env.tuple("CSP_REPORT_ONLY_DEFAULT_SRC"),
-        "script-src": env.tuple("CSP_REPORT_ONLY_SCRIPT_SRC"),
-        "script-src-attr": env.tuple("CSP_REPORT_ONLY_SCRIPT_SRC_ATTR"),
-        "script-src-elem": env.tuple("CSP_REPORT_ONLY_SCRIPT_SRC_ELEM"),
-        "img-src": env.tuple("CSP_REPORT_ONLY_IMG_SRC"),
-        "object-src": env.tuple("CSP_REPORT_ONLY_OBJECT_SRC"),
-        "media-src": env.tuple("CSP_REPORT_ONLY_MEDIA_SRC"),
-        "frame-src": env.tuple("CSP_REPORT_ONLY_FRAME_SRC"),
-        "font-src": env.tuple("CSP_REPORT_ONLY_FONT_SRC"),
-        "connect-src": env.tuple("CSP_REPORT_ONLY_CONNECT_SRC"),
-        "style-src": env.tuple("CSP_REPORT_ONLY_STYLE_SRC"),
-        "style-src-attr": env.tuple("CSP_REPORT_ONLY_STYLE_SRC_ATTR"),
-        "style-src-elem": env.tuple("CSP_REPORT_ONLY_STYLE_SRC_ELEM"),
-        "base-uri": env.tuple("CSP_REPORT_ONLY_BASE_URI"),
-        "frame-ancestors": env.tuple("CSP_REPORT_ONLY_FRAME_ANCESTORS"),
-        "form-action": env.tuple("CSP_REPORT_ONLY_FORM_ACTION"),
-        "sandbox": env.tuple("CSP_REPORT_ONLY_SANDBOX"),
-        "report-uri": env.str("CSP_REPORT_ONLY_REPORT_URI"),
-        "report-to": env.str("CSP_REPORT_ONLY_REPORT_TO"),
-        "manifest-src": env.tuple("CSP_REPORT_ONLY_MANIFEST_SRC"),
-        "worker-src": env.tuple("CSP_REPORT_ONLY_WORKER_SRC"),
-        "upgrade-insecure-requests": env.bool("CSP_REPORT_ONLY_UPGRADE_INSECURE_REQUESTS"),
-        "require-trusted-types-for": env.tuple("CSP_REPORT_ONLY_REQUIRE_TRUSTED_TYPES_FOR"),
-        "trusted-types": env.tuple("CSP_REPORT_ONLY_TRUSTED_TYPES"),
-    },
-}
+    directives["default-src"] = directives["default-src"] or default_src
+    directives["report-uri"] = env.str(f"{prefix}REPORT_URI", default="").strip() or None
+    directives["report-to"] = env.str(f"{prefix}REPORT_TO", default="").strip() or None
+    directives["upgrade-insecure-requests"] = env.bool(f"{prefix}UPGRADE_INSECURE_REQUESTS", default=False)
+
+    if not any(directives.values()):
+        return {}
+
+    return {
+        "EXCLUDE_URL_PREFIXES": env.tuple(f"{prefix}EXCLUDE_URL_PREFIXES", default=()),
+        "DIRECTIVES": directives,
+    }
+
+
+CONTENT_SECURITY_POLICY = _csp_policy("CSP_", default_src=("'none'",))
+CONTENT_SECURITY_POLICY_REPORT_ONLY = _csp_policy("CSP_REPORT_ONLY_")
 {% endif %}
 
 ROOT_URLCONF = "{{cookiecutter.django_project_name}}.urls"
