@@ -25,6 +25,10 @@ uv run manage.py runserver
 ## Shared Django cache
 
 Django uses the bundled Redis or Valkey service as its default cache, so cached state is shared across workers{% if cookiecutter.use_allauth or cookiecutter.use_rest_framework %}, including {% if cookiecutter.use_allauth %}allauth rate limits{% endif %}{% if cookiecutter.use_allauth and cookiecutter.use_rest_framework %} and {% endif %}{% if cookiecutter.use_rest_framework %}Django REST Framework throttles{% endif %}{% endif %}. The cache defaults to database `/2` on `REDIS_HOST:REDIS_PORT`. Set `CACHE_URL` in `.env` to use another endpoint or database.
+
+## Sensitive values in logs
+
+Logs replace the values of sensitive query parameters, such as `password`, `token`, `code` or `state`, with `XXX`. This covers the django-structlog request logs and the development server log. The parameter names are listed in `app/src/{{cookiecutter.django_project_name}}/{{cookiecutter.django_default_app_name}}/redaction.py`. Values in URL paths are not masked.
 {% if cookiecutter.deployment_type == 'direct' %}
 
 # Setup production environment (git deployment)
