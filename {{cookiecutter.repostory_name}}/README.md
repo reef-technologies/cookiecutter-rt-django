@@ -105,6 +105,7 @@ docker compose ps
 
 Check that the application is reachable over HTTPS before enabling deployment on push.
 `deploy.sh` builds the application, pulls service images, backs up the database, stops the app and Celery services for migrations, and starts the services again. Deployments include a period of downtime.
+It fails if the database does not become ready, a migration fails, a service does not pass its health check within 5 minutes, or the app does not answer over HTTPS through nginx. Services stay as they were left at that step: a failed migration leaves the app stopped.
 
 ## 5. Enable deployment on push
 

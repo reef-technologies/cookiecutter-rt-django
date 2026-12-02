@@ -13,7 +13,8 @@ export GIT_SHA
 docker compose build --pull --build-arg GIT_SHA="$GIT_SHA"
 docker compose pull --ignore-buildable
 
-docker compose up -d db  # in case it hasn't been launched before
+# start db in case it hasn't been launched before, and wait until it accepts connections
+docker compose up -d --wait db
 # backup db before any database changes
 docker compose run --rm backups ./backup-db.sh
 
@@ -26,18 +27,23 @@ if [ -n "$SERVICES" ]; then
     # shellcheck disable=2086
     docker compose stop $SERVICES
 fi
-# start the app container only in order to perform migrations
-docker compose run --rm app sh -c "python manage.py wait_for_database --timeout 10; python manage.py migrate"
+# start the app container only in order to perform migrations; stop if the database is not ready
+docker compose run --rm app sh -c "python manage.py wait_for_database --timeout 10 && python manage.py migrate"
 {% if cookiecutter.monitoring %}
 docker compose run --rm app sh prometheus-cleanup.sh
 {% endif %}
 
-# start everything; drop containers of services removed from docker-compose.yml
-docker compose up -d --remove-orphans
+# start everything and wait until each service is running and its health check passes;
+# drop containers of services removed from docker-compose.yml
+docker compose up -d --remove-orphans --wait --wait-timeout 300
 
 # nginx resolves upstream container names once at config load; containers
 # recreated above (e.g. postgres-exporter) get new IPs, so re-resolve
 docker compose exec nginx nginx -s reload || true
+
+# the deployment succeeds only when the app answers over HTTPS through nginx
+docker compose exec -T nginx sh -c 'curl -fsSk --retry 5 --retry-delay 2 --retry-all-errors \
+    --resolve "$NGINX_HOST:443:127.0.0.1" "https://$NGINX_HOST/alive/" -o /dev/null'
 
 # Reclaim disk space; a failed cleanup never fails the deploy. Builds keep
 # reusing the cache they need, so anything unused for 3 days is stale.
