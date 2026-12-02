@@ -31,6 +31,21 @@ worker_class = "uvicorn.workers.UvicornWorker"
 {% endif %}
 
 
+def pre_fork(server, worker):
+    # With preload_app, the master loads the app and may query the database (e.g. to export unapplied
+    # migrations). Close those connections{% if cookiecutter.use_channels %} and the pool{% endif %} so that workers do not inherit and share them.
+    from django.apps import apps
+    from django.db import connections
+
+    if not apps.ready:
+        return
+    for connection in connections.all(initialized_only=True):
+        connection.close()
+        {% if cookiecutter.use_channels %}
+        connection.close_pool()
+        {% endif %}
+
+
 {% if cookiecutter.monitoring %}
 def child_exit(server, worker):
     multiprocess.mark_process_dead(worker.pid)

@@ -267,6 +267,20 @@ if env("DATABASE_POOL_URL"):  # DB transaction-based connection pool, such as on
 elif env("DATABASE_URL"):
     DATABASES["default"] = env.db_url("DATABASE_URL")
 
+if DATABASES:
+    {% if cookiecutter.use_channels %}
+    # The app is served through ASGI, where Django advises against persistent connections, so reuse
+    # them through psycopg's pool instead. Each gunicorn worker and Celery process has its own pool.
+    DATABASES["default"].setdefault("OPTIONS", {})["pool"] = {
+        "min_size": env.int("DATABASE_POOL_MIN_SIZE", default=1),
+        "max_size": env.int("DATABASE_POOL_MAX_SIZE", default=4),
+    }
+    {% else %}
+    # keep connections open between requests, checking that one still works before reusing it
+    DATABASES["default"]["CONN_MAX_AGE"] = env.int("DATABASE_CONN_MAX_AGE", default=60)
+    DATABASES["default"]["CONN_HEALTH_CHECKS"] = True
+    {% endif %}
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 AUTH_PASSWORD_VALIDATORS = [
