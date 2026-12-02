@@ -409,7 +409,7 @@ By default, backups will be created [periodically](backups/cron.d/backup) and st
 
 ### Backups rotation
 Set env var:
-- `BACKUP_LOCAL_ROTATE_KEEP_LAST`
+- `BACKUP_LOCAL_ROTATE_KEEP_LAST`: the number of newest local dumps to keep
 
 ### Email
 
@@ -465,6 +465,7 @@ docker compose run --rm backups ./restore-db.sh /var/backups/{backup-name}.dump.
 docker compose run --rm backups ./restore-db.sh b2://{bucket-name}/{backup-name}.dump.zstd
 docker compose run --rm backups ./restore-db.sh b2id://{ID}
 ```
+The restore runs in a single transaction: if any step fails, the database is left unchanged.
 3. See if everything works
 4. Make sure everything is filled up in `.env`, error reporting integration, email accounts etc
 
