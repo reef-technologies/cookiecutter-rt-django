@@ -166,6 +166,7 @@ services:
     tmpfs: /run
     depends_on:
       - redis
+      - db
       {% if cookiecutter.observability %}
       - alloy
       {% endif %}
@@ -184,11 +185,13 @@ services:
       <<: *otel-app-envs
       OTEL_SERVICE_NAME: celery-beat
       {% endif %}
-    command: nice celery -A {{cookiecutter.django_project_name}} beat -l INFO --schedule /tmp/celerybeat-schedule -f /tmp/logs/celery-beat.log
+    # no -l/--loglevel: the setup_logging receiver in celery.py sets the level from LOG_LEVEL
+    command: nice celery -A {{cookiecutter.django_project_name}} beat --schedule /tmp/celerybeat-schedule -f /tmp/logs/celery-beat.log
     volumes:
       - ./logs:/tmp/logs
     depends_on:
       - redis
+      - db
       {% if cookiecutter.observability %}
       - alloy
       {% endif %}
