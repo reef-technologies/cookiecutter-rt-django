@@ -512,14 +512,13 @@ LOGGING = {
         "level": LOG_LEVEL,
     },
     "loggers": {
+        # these loggers inherit the root logger's handler
         **{
             package_name: {
-                "handlers": ["console"],
                 "level": "INFO",
             }
             for package_name in (
                 "django",
-                "django_structlog.*",
                 "celery",
                 "celery.task",
                 "celery.redirected",
