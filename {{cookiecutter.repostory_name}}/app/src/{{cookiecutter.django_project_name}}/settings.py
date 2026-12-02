@@ -335,7 +335,9 @@ MEDIA_ROOT = env("MEDIA_ROOT")
 # redirect HTTP to HTTPS
 if env.bool("HTTPS_REDIRECT") and not DEBUG:
     SECURE_SSL_REDIRECT = True
-    SECURE_REDIRECT_EXEMPT = []  # type: ignore
+    # Health checks reach the app over plain HTTP: the socket probe and the AWS load balancer,
+    # which cannot send X-Forwarded-Proto. Redirecting them would hide whether the app is up.
+    SECURE_REDIRECT_EXEMPT = [r"^alive/$"]
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
 else:

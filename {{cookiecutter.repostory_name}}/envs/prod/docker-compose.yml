@@ -225,10 +225,8 @@ services:
     image: 'ghcr.io/reef-technologies/nginx-rt:v1.4.1'
     restart: unless-stopped
     healthcheck:
-      test: [
-        "CMD-SHELL",
-        "curl 0.0.0.0:80/alive/ -s --fail -H \"Host: $NGINX_HOST\" -H \"User-Agent: docker-compose-healthcheck\" -o /dev/null || exit 1"
-      ]
+      # HTTPS, so the response comes from the app (port 80 only redirects); -k: this checks the app, not the certificate
+      test: ["CMD-SHELL", "curl -fsSk --resolve \"$NGINX_HOST:443:127.0.0.1\" \"https://$NGINX_HOST/alive/\" -o /dev/null"]
       interval: 30s
       retries: 5
       start_period: 20s

@@ -19,7 +19,7 @@ resource "aws_lb_target_group" "self" {
     enabled             = true
     port                = 8000
     path                = "/alive/"
-    matcher             = "200-302"
+    matcher             = "200"
   }
 }
 
