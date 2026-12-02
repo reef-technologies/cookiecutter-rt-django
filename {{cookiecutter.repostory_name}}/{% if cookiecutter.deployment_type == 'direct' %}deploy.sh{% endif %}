@@ -7,6 +7,23 @@ if [ ! -f ".env" ]; then
     exit 1;
 fi
 
+# nginx does not start without its certificates. Check them before anything is stopped, so a
+# missing file fails the deployment here instead of after the migrations.
+NGINX_HOST="$(sed -n 's/^NGINX_HOST=//p' .env | tail -n 1 | tr -d '\r"'"'"'')"
+: "${NGINX_HOST:?NGINX_HOST is empty in .env}"
+for f in letsencrypt/etc/dhparams/dhparam.pem \
+    "letsencrypt/etc/live/$NGINX_HOST/fullchain.pem" \
+    "letsencrypt/etc/live/$NGINX_HOST/privkey.pem" \
+    "letsencrypt/etc/live/$NGINX_HOST/chain.pem"{% if cookiecutter.monitoring %} \
+    nginx/monitoring_certs/cert.crt \
+    nginx/monitoring_certs/cert.key \
+    nginx/monitoring_certs/ca.crt{% endif %}; do
+    if [ ! -f "$f" ]; then
+        echo "Missing $f, which nginx needs; see the first deployment steps in README.md" >&2
+        exit 1
+    fi
+done
+
 GIT_SHA=$(git rev-parse --short HEAD 2>/dev/null || printf "%s" "unknown")
 export GIT_SHA
 

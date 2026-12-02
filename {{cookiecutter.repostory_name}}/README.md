@@ -44,6 +44,9 @@ The server advances `master` only when deployment succeeds; a deployment failure
 - SSH access from your computer as `root`. Replace `<server>` below with the server's hostname or IP address. Install your computer's public SSH key in `/root/.ssh/authorized_keys` on the server, and verify that `ssh root@<server>` works.
 - A committed application version in your local repository. Git pushes send committed files only.
 - A hostname and TLS certificates; see [TLS certificates](#tls-certificates) for public and internal deployments. Allow inbound TCP ports 80 and 443 through the host and provider firewalls for a public deployment.
+{% if cookiecutter.monitoring %}
+- A monitoring certificate, key and CA certificate for this project, generated as described in [nginx/monitoring_certs/README.md](nginx/monitoring_certs/README.md). nginx does not start without them.
+{% endif %}
 
 The paths and hook below assume the SSH user is `root` and its home directory is `/root`.
 Code is pushed from your computer to the server, so the server does not need a GitHub deploy key or SSH agent forwarding for this workflow.
@@ -93,8 +96,12 @@ Configure any credentials required by enabled monitoring and observability servi
 These environment files stay on the server and are not committed to Git.
 
 ## 4. Run the first deployment
+{% if cookiecutter.monitoring %}
 
-In the same server shell, from the application directory:
+Copy the monitoring certificate files to `nginx/monitoring_certs/` as `cert.crt`, `cert.key` and `ca.crt`.
+{% endif %}
+
+{% if cookiecutter.monitoring %}Then, in{% else %}In{% endif %} the same server shell, from the application directory:
 
 ```sh
 mkdir -p letsencrypt
@@ -103,6 +110,7 @@ mkdir -p letsencrypt
 docker compose ps
 ```
 
+`deploy.sh` checks that the certificate files nginx needs are in place before it changes anything.
 Check that the application is reachable over HTTPS before enabling deployment on push.
 `deploy.sh` builds the application, pulls service images, backs up the database, stops the app and Celery services for migrations, and starts the services again. Deployments include a period of downtime.
 It fails if the database does not become ready, a migration fails, a service does not pass its health check within 5 minutes, or the app does not answer over HTTPS through nginx. Services stay as they were left at that step: a failed migration leaves the app stopped.
@@ -197,6 +205,8 @@ The monitoring vhost on port `10443` is independent of both. It uses the mutuall
 ## Let's Encrypt (default)
 
 `./letsencrypt_setup.sh` issues a publicly trusted certificate through certbot's standalone HTTP-01 challenge. It needs `NGINX_HOST` to resolve publicly to this host with port 80 reachable from the internet, and it binds port 80 itself — so on a deployment that is already serving, stop `nginx` for the duration of the run.
+
+The `nginx` container renews the certificate automatically; nothing on the host does. Renewal needs port 80 to stay reachable from the internet and `letsencrypt/etc` to stay mounted writable into the container, as `docker-compose.yml` does.
 
 ## Self-signed
 
