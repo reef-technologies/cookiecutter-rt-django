@@ -121,7 +121,7 @@ ignore = [
 "**/test*/**.py" = ["D", "F403", "F405", "S106", "S311"]
 
 [tool.codespell]
-skip = '*.min.js,*.lock,*/monitoring_certs/*'
+skip = '*.min.js,*.lock,*/monitoring_certs/*,./redis,./db/data,./letsencrypt,./prometheus-metrics,./logs'
 ignore-words-list = 'datas'
 
 [tool.uv]

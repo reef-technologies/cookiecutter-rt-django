@@ -7,6 +7,8 @@
 /redis/
 /db/data/
 /letsencrypt/
+/prometheus-metrics/
+/logs/
 .env
 .venv
 venv
