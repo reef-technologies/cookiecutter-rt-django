@@ -26,6 +26,11 @@ from typing import Any
 
 import environ
 
+from {{cookiecutter.django_project_name}}.envfile import load_env_file
+
+# This module can be imported before settings.py, so load .env before the values below are read.
+load_env_file()
+
 env = environ.Env()
 
 # django-environ logs every lookup at DEBUG level through stdlib logging, so

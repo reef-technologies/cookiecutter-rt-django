@@ -15,6 +15,8 @@ from typing import Any
 import environ
 import structlog
 from structlog_sentry import SentryProcessor
+
+from {{cookiecutter.django_project_name}}.envfile import load_env_file
 {% if cookiecutter.observability %}
 from {{cookiecutter.django_project_name}}.otel import add_otel_context_to_structlog, add_otel_resource_to_structlog
 {% endif %}
@@ -58,9 +60,7 @@ if env.bool("ENV_FILL_MISSING_VALUES", default=False):
     for name, method in inspect.getmembers(env, predicate=inspect.ismethod):
         setattr(env, name, patch(method))
 
-# read from the .env file if hasn't been sourced already
-if env("ENV", default=None) is None:
-    env.read_env(root("../../.env"))
+load_env_file()
 
 ENV = env("ENV")
 
