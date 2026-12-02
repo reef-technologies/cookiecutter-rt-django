@@ -1,7 +1,9 @@
 from unittest.mock import Mock
+from uuid import uuid4
 
 from kombu import Queue
 from prometheus_client import CollectorRegistry
+from redis import Redis
 
 from {{cookiecutter.django_project_name}}.celery import CeleryQueueLenCollector
 
@@ -17,15 +19,18 @@ def test_celery_queue_len_collector_registers_without_redis(monkeypatch, setting
     lookup.assert_not_called()
 
 
-def test_celery_queue_len_collector_reads_redis_at_collect_time(monkeypatch, settings):
-    settings.CELERY_TASK_QUEUES = (Queue("celery"), Queue("worker"))
-    monkeypatch.setattr(
-        "{{cookiecutter.django_project_name}}.celery.get_num_tasks_in_queue",
-        {"celery": 0, "worker": 2}.__getitem__,
-    )
+def test_celery_queue_len_collector_reads_redis_at_collect_time(settings):
+    prefix = f"test:metrics:{uuid4()}"
+    empty, busy = f"{prefix}:empty", f"{prefix}:busy"
+    settings.CELERY_TASK_QUEUES = (Queue(empty), Queue(busy))
+    with Redis.from_url(settings.CELERY_BROKER_URL) as client:
+        try:
+            client.rpush(busy, b"first", b"second")
 
-    metrics = list(CeleryQueueLenCollector().collect())
+            metrics = list(CeleryQueueLenCollector().collect())
+        finally:
+            client.delete(empty, busy)
 
     assert len(metrics) == 1
     samples = {(s.labels["queue"], s.value) for s in metrics[0].samples}
-    assert samples == {("celery", 0.0), ("worker", 2.0)}
+    assert samples == {(empty, 0.0), (busy, 2.0)}
