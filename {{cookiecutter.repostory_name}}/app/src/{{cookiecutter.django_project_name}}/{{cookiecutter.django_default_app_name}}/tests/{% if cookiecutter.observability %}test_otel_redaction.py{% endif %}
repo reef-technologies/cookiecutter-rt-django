@@ -1,0 +1,69 @@
+import os
+import subprocess
+import sys
+from pathlib import Path
+from textwrap import dedent
+
+
+def test_http_spans_mask_sensitive_query_values():
+    # Use a fresh process because the tracer provider and semantic conventions are global.
+    script = dedent("""
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        import requests
+        import urllib3
+        from django.test import Client
+        from django.test.utils import setup_test_environment
+        from opentelemetry import trace
+        from opentelemetry.sdk.trace import TracerProvider
+        from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+        from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+        from {{cookiecutter.django_project_name}}.wsgi import application  # noqa: F401  # installs instrumentation
+
+        setup_test_environment()
+        exporter = InMemorySpanExporter()
+        provider = TracerProvider()
+        provider.add_span_processor(SimpleSpanProcessor(exporter))
+        trace.set_tracer_provider(provider)
+
+        target = "/alive/?apiToken=test-secret&page=2"
+        assert Client().get(target, RAW_URI=target).status_code == 200
+        (server_span,) = exporter.get_finished_spans()
+        assert server_span.attributes["http.target"] == "/alive/?apiToken=XXX&page=2"
+        assert server_span.attributes["url.query"] == "apiToken=XXX&page=2"
+        exporter.clear()
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(204)
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{server.server_port}/callback/?code=test-secret&page=2"
+        assert requests.get(url, timeout=5).status_code == 204
+        assert urllib3.PoolManager().request("GET", url).status == 204
+        server.shutdown()
+
+        spans = exporter.get_finished_spans()
+        assert len(spans) >= 2
+        expected_url = f"http://127.0.0.1:{server.server_port}/callback/?code=XXX&page=2"
+        for span in spans:
+            assert expected_url in (span.attributes.get("http.url"), span.attributes.get("url.full"))
+        for span in (server_span, *spans):
+            assert "test-secret" not in span.to_json()
+        """)
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=Path(__file__).resolve().parents[3],
+        env={**os.environ, "OTEL_SDK_DISABLED": "false", "OTEL_SEMCONV_STABILITY_OPT_IN": "http/dup"},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr

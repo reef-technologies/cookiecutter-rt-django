@@ -29,6 +29,8 @@ from django.urls import reverse_lazy
 {% endif %}
 from django.utils.log import CallbackFilter
 
+from {{cookiecutter.django_project_name}}.{{cookiecutter.django_default_app_name}}.redaction import redact_runserver_query
+
 root = environ.Path(__file__) - 2
 
 env = environ.Env(DEBUG=(bool, False))
@@ -158,7 +160,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
-    "django_structlog.middlewares.RequestMiddleware",
+    "{{cookiecutter.django_project_name}}.{{cookiecutter.django_default_app_name}}.middleware.RedactedRequestMiddleware",
     {% if cookiecutter.use_allauth %}
     "allauth.account.middleware.AccountMiddleware",
     {% endif %}
@@ -492,8 +494,18 @@ LOGGING = {
             "processor": structlog.processors.JSONRenderer(),
             "foreign_pre_chain": LOGGING_FOREIGN_PRE_CHAIN,
         },
+        "django.server": {
+            # Django's default development server format
+            "()": "django.utils.log.ServerFormatter",
+            "format": "[{server_time}] {message}",
+            "style": "{",
+        },
     },
     "filters": {
+        "redact_runserver_query": {
+            "()": CallbackFilter,
+            "callback": redact_runserver_query,
+        },
         "exclude_pidbox_notifications": {
             # pidbox control messages, e.g. pings from Flower and the `celery status` health check
             "()": CallbackFilter,
@@ -506,12 +518,23 @@ LOGGING = {
             "formatter": "console" if DEBUG else "json",
             "level": LOG_LEVEL,
         },
+        "django.server": {
+            "class": "logging.StreamHandler",
+            "formatter": "django.server",
+            "filters": ["redact_runserver_query"],
+            "level": "INFO",
+        },
     },
     "root": {
         "handlers": ["console"],
         "level": LOG_LEVEL,
     },
     "loggers": {
+        "django.server": {
+            "handlers": ["django.server"],
+            "level": "INFO",
+            "propagate": False,
+        },
         **{
             package_name: {
                 "handlers": ["console"],

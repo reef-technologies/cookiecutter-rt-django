@@ -61,12 +61,30 @@ loki.process "parse" {
 			expression = `, server: (?P<server>[^,]+)`
 		}
 
-		stage.regex {
-			expression = `, request: "(?P<request>[^"]*)"`
+		// Mask sensitive query values in the request, upstream and referrer fields.
+		// Keep the parameter names in sync with SENSITIVE_PARAMETER in the application's redaction module.
+		// Parameter names containing "%" or "+" are masked too, because they may encode a sensitive name.
+		stage.template {
+			source   = "sensitive_query_pattern"
+			template = `(?i)((?:^[?]|&)(?:(?:[^&=]*[^a-z0-9&=])?(?:assertion|auth(?:orization|[_-]?token)?|bearer|code(?:[_-]?verifier)?|credential|csrf[_-]?token|jwt|(?:(?:api|private)[_-]?)?key|next|nonce|oauth[_-]?verifier|otp|password|passwd|redirect[_-]?(?:uri|url)|return[_-]?(?:to|url)|samlresponse|session(?:[_-]?id)?|sig(?:nature)?|state|(?:(?:client|webhook)[_-]?)?secret|(?:(?:access|api|id|oauth|refresh)[_-]?)?token|url)(?:[^a-z0-9&=][^&=]*)?|[^&=]*[%+][^&=]*)=)[^&]*`
 		}
 
 		stage.regex {
-			expression = `, upstream: "(?P<upstream>[^"]*)"`
+			expression = `, request: "(?P<request>[^"?]*?)(?P<request_query>[?][^"]*?)?(?: (?P<request_protocol>HTTP/[0-9]+(?:\.[0-9]+)?))?"`
+		}
+
+		stage.template {
+			source   = "request"
+			template = `{% raw %}{{ if .request }}{{ .request }}{{ end }}{{ if .request_query }}{{ regexReplaceAll .sensitive_query_pattern .request_query "${1}XXX" }}{{ end }}{{ if .request_protocol }} {{ .request_protocol }}{{ end }}{% endraw %}`
+		}
+
+		stage.regex {
+			expression = `, upstream: "(?P<upstream>[^"?]*)(?P<upstream_query>[?][^"]*)?"`
+		}
+
+		stage.template {
+			source   = "upstream"
+			template = `{% raw %}{{ if .upstream }}{{ .upstream }}{{ end }}{{ if .upstream_query }}{{ regexReplaceAll .sensitive_query_pattern .upstream_query "${1}XXX" }}{{ end }}{% endraw %}`
 		}
 
 		stage.regex {
@@ -74,7 +92,12 @@ loki.process "parse" {
 		}
 
 		stage.regex {
-			expression = `, referrer: "(?P<referrer>[^"]*)"`
+			expression = `, referrer: "(?P<referrer>[^"?]*)(?P<referrer_query>[?][^"]*)?"`
+		}
+
+		stage.template {
+			source   = "referrer"
+			template = `{% raw %}{{ if .referrer }}{{ .referrer }}{{ end }}{{ if .referrer_query }}{{ regexReplaceAll .sensitive_query_pattern .referrer_query "${1}XXX" }}{{ end }}{% endraw %}`
 		}
 
 		stage.timestamp {

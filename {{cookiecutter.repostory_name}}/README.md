@@ -25,6 +25,10 @@ uv run manage.py runserver
 ## Shared Django cache
 
 Django uses the bundled Redis or Valkey service as its default cache, so cached state is shared across workers{% if cookiecutter.use_allauth or cookiecutter.use_rest_framework %}, including {% if cookiecutter.use_allauth %}allauth rate limits{% endif %}{% if cookiecutter.use_allauth and cookiecutter.use_rest_framework %} and {% endif %}{% if cookiecutter.use_rest_framework %}Django REST Framework throttles{% endif %}{% endif %}. The cache defaults to database `/2` on `REDIS_HOST:REDIS_PORT`. Set `CACHE_URL` in `.env` to use another endpoint or database.
+
+## Sensitive values in logs{% if cookiecutter.observability %} and traces{% endif %}
+
+Logs{% if cookiecutter.observability %} and traces{% endif %} replace the values of sensitive query parameters, such as `password`, `token`, `code` or `state`, with `XXX`. This covers the django-structlog request logs{% if not cookiecutter.use_channels %}, gunicorn access and error logs{% endif %}{% if cookiecutter.observability %}, OpenTelemetry HTTP spans, nginx error logs shipped by Alloy{% endif %} and the development server log. The parameter names are listed in `app/src/{{cookiecutter.django_project_name}}/{{cookiecutter.django_default_app_name}}/redaction.py`{% if cookiecutter.observability %}, and the Alloy configuration repeats them in `sensitive_query_pattern`{% endif %}. Values in URL paths are not masked, nginx access logs record the full request, and Sentry events can include the original query.
 {% if cookiecutter.deployment_type == 'direct' %}
 
 # Setup production environment (git deployment)
@@ -284,6 +288,8 @@ There is a special queue named `dead_letter` that is used to store tasks
 that failed for some reason.
 
 A task should be annotated with `on_failure=send_to_dead_letter_queue`.
+The warning logged for each failed task names the task, its ID and the exception type.
+It leaves out the task arguments and the exception message, which can contain sensitive data.
 Once the reason of tasks failure is fixed, the task can be re-processed
 by moving tasks from dead letter queue to the main one ("celery"):
 

@@ -22,9 +22,14 @@ from __future__ import annotations
 
 import functools
 import uuid
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import environ
+
+from {{cookiecutter.django_project_name}}.{{cookiecutter.django_default_app_name}}.redaction import redact_query, redact_url
+
+if TYPE_CHECKING:
+    from opentelemetry.trace import Span
 
 env = environ.Env()
 
@@ -82,6 +87,27 @@ def _resource_attributes(service_name: str) -> dict[str, str]:
     return attrs
 
 
+def _redact_http_span(span: Span, *_: object) -> None:
+    """Mask sensitive query values in HTTP span attributes.
+
+    Used as the request hook for server and client instrumentations; extra hook arguments are ignored.
+    """
+    from opentelemetry.sdk.trace import ReadableSpan
+
+    if not isinstance(span, ReadableSpan) or not span.is_recording():
+        return
+
+    attributes = span.attributes or {}
+    for name in ("http.target", "http.url", "url.full"):
+        url = attributes.get(name)
+        if isinstance(url, str):
+            span.set_attribute(name, redact_url(url))
+
+    query = attributes.get("url.query")
+    if isinstance(query, str):
+        span.set_attribute("url.query", redact_query(query))
+
+
 @functools.cache
 def instrument_before_fork() -> None:
     """Apply auto-instrumentation patches that must be installed pre-fork.
@@ -107,14 +133,14 @@ def instrument_before_fork() -> None:
     from opentelemetry.instrumentation.requests import RequestsInstrumentor
     from opentelemetry.instrumentation.urllib3 import URLLib3Instrumentor
 
-    DjangoInstrumentor().instrument()
+    DjangoInstrumentor().instrument(request_hook=_redact_http_span)
     {% if cookiecutter.use_celery %}
     CeleryInstrumentor().instrument()
     {% endif %}
     PsycopgInstrumentor().instrument(enable_commenter=True)
     RedisInstrumentor().instrument()
-    RequestsInstrumentor().instrument()
-    URLLib3Instrumentor().instrument()
+    RequestsInstrumentor().instrument(request_hook=_redact_http_span)
+    URLLib3Instrumentor().instrument(request_hook=_redact_http_span)
     LoggingInstrumentor(set_logging_format=False).instrument()
 
 
