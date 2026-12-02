@@ -12,6 +12,7 @@ Currently, `cookiecutter-rt-django` has no explicit versioning amd we purely rel
 
 ## [Unreleased]
 
+* The production Django image contains the collected static files again, and the app entrypoint replaces the contents of the static files volume with them on every start, so nginx no longer serves missing or outdated files. Do not store other files in that volume. CI checks that the image contains the admin stylesheet.
 * The production Django image installs `wget` only when Celery and Flower are enabled, since only the Flower health check uses it.
 * The CSP option omits blank directives, blocks inline style attributes explicitly, and emits Trusted Types and report-only directives only when configured. **Existing projects updating with `cruft update`** should merge the new CSP defaults into their local and deployed `.env` files, keeping deliberate overrides. On AWS, apply Terraform and refresh the backend instances.
 * CI builds the production Django image and runs `nginx -t` on the rendered deployment configurations with temporary TLS certificates. The production Dockerfile copies the Celery entrypoint and Prometheus cleanup script only when their respective features are enabled.

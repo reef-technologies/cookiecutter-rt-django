@@ -47,4 +47,6 @@ ENV GIT_SHA="${GIT_SHA}"
 ENV OTEL_SERVICE_VERSION="${GIT_SHA}"
 
 COPY --from=base-image /root/src/ /root/src/
+# outside STATIC_ROOT, which the static files volume covers; entrypoint.sh copies them into it
+COPY --from=base-image /var/static/ /root/static/
 CMD ["./entrypoint.sh"]

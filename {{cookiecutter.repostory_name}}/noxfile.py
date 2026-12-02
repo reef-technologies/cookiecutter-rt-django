@@ -204,17 +204,33 @@ def check_production(session):
     """Build the production app image and validate the nginx configurations."""
     import yaml
 
+    image = "{{cookiecutter.django_project_name}}-check-production"
     session.run(
         "docker",
         "build",
         "--pull",
         "--progress=plain",
-        "--output=type=cacheonly",
+        "--tag",
+        image,
         "-f",
         "app/envs/prod/Dockerfile",
         ".",
         external=True,
     )
+    try:
+        # the static files entrypoint.sh publishes to nginx must be in the final image
+        session.run(
+            "docker",
+            "run",
+            "--rm",
+            "--entrypoint=test",
+            image,
+            "-f",
+            "/root/static/admin/css/base.css",
+            external=True,
+        )
+    finally:
+        session.run("docker", "rmi", image, external=True)
 
     direct = yaml.safe_load((ROOT / "envs/prod/docker-compose.yml").read_text())
     configurations = [(ROOT / "nginx", direct["services"]["nginx"]["image"])]
