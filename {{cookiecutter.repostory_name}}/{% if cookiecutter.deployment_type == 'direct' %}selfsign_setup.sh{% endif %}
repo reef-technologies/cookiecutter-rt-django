@@ -9,7 +9,9 @@ ABSPATH="$(realpath "$RELPATH")"
 
 cd "$ABSPATH"
 
-source ./.env
+# Read only the hostname: .env uses Docker Compose syntax, so sourcing it would run values as
+# bash code.
+NGINX_HOST="$(sed -n 's/^NGINX_HOST=//p' ./.env | tail -n 1 | tr -d '\r"'"'"'')"
 : "${NGINX_HOST:?NGINX_HOST is empty in .env - set it to the hostname this deployment serves}"
 
 LE_ETC="$ABSPATH/letsencrypt/etc"

@@ -1,11 +1,14 @@
 #!/bin/bash
-set -eux
+set -euxo pipefail
 RELPATH="$(dirname "$0")"
 ABSPATH="$(realpath "$RELPATH")"
 
 cd "$ABSPATH"
 
-source ./.env
+# Read only the hostname: .env uses Docker Compose syntax, so sourcing it would run values as
+# bash code, and with tracing on it would print every secret in it.
+NGINX_HOST="$(sed -n 's/^NGINX_HOST=//p' ./.env | tail -n 1 | tr -d '\r"'"'"'')"
+: "${NGINX_HOST:?NGINX_HOST is empty in .env - set it to the hostname this deployment serves}"
 mkdir -p "$ABSPATH/letsencrypt/etc/dhparams"
 
 docker run -it --rm \
