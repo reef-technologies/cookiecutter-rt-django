@@ -3,6 +3,7 @@
 set -euo pipefail
 
 ref=$1
+oldrev=$2
 newrev=$3
 
 if [[ "$ref" != refs/heads/master ]]; then
@@ -18,8 +19,42 @@ unset GIT_INDEX_FILE
 export GIT_DIR=/root/repos/{{ cookiecutter.repostory_name }}.git
 export GIT_WORK_TREE=/root/domains/{{ cookiecutter.repostory_name }}
 
+# Run one deployment at a time: pushes and manual ./deploy.sh runs share the checkout, the app
+# image and the Compose project. Lock before the checkout; deploy.sh reuses this lock through
+# file descriptor 9 and takes the same lock itself when run by hand.
+exec 9<"$GIT_WORK_TREE"
+if ! flock -n 9; then
+    echo "Another deployment is running on the server. Push again after it finishes." >&2
+    exit 1
+fi
+export DEPLOY_LOCK_HELD=1
+
+# Git updates master only if it still points where it did when this push started.
+current=$(git rev-parse -q --verify refs/heads/master || true)
+expected=$oldrev
+if [[ "$oldrev" =~ ^0+$ ]]; then
+    expected=
+fi
+if [[ "$current" != "$expected" ]]; then
+    echo "master on the server changed while this push was received. Fetch, then push again." >&2
+    exit 1
+fi
+
 # master still points to the previous version until this hook succeeds.
 # Check out the incoming commit directly so the build and GIT_SHA use it.
 git checkout -f --detach "$newrev"
 cd "$GIT_WORK_TREE"
-./deploy.sh </dev/null
+
+# deploy.sh writes to a log file on the server, not to the push connection: when the pushing
+# client goes away (Ctrl-C, dropped connection), the next write to that connection would kill
+# deploy.sh halfway. A separate tail copies the log to the push output while the client is there.
+log="$GIT_DIR/deploy.log"
+if [[ -f "$log" ]]; then
+    mv -f "$log" "$log.1"
+fi
+: >"$log"
+./deploy.sh </dev/null >"$log" 2>&1 &
+deploy_pid=$!
+echo "Deployment log on the server: $log" >&2 || true
+tail -n +1 -f --pid="$deploy_pid" "$log" >&2 9<&- || true
+wait "$deploy_pid"

@@ -129,6 +129,7 @@ fi
 
 Git invokes `hooks/update` with the branch name and old/new commit IDs before updating the branch. There is no separate manual invocation step.
 The hook checks out the incoming commit with a detached HEAD, then deploys it. This ensures the build uses the incoming version while `master` still points to the previously accepted version.
+The hook writes the deployment's output to `/root/repos/{{ cookiecutter.repostory_name }}.git/deploy.log` and copies it to the push output. The previous deployment's log is kept as `deploy.log.1`.
 The installation disables any `post-receive` hook to prevent a second deployment after the push.
 The installed hook is a copy outside the checked-out application. After changing `bin/deploy-update-hook.sh`, repeat this installation step on the server.
 
@@ -143,7 +144,7 @@ git push production HEAD:master
 Watch the push output for the deployment result. `git push production main:master` and `git push production master:master` explicitly select a local branch instead.
 Pushing to another branch on the `production` remote only stores that branch; the hook deploys updates to `master` only.
 The hook rejects attempts to delete `master`.
-Deploy one version at a time and wait for it to finish before starting another push.
+The server runs one deployment at a time. A push or a manual `./deploy.sh` started while another deployment runs is refused before it changes anything; run it again after that deployment finishes.
 
 ### Deploy a different branch or an older commit
 
@@ -174,6 +175,16 @@ git push production HEAD:master
 
 Rejection does not roll back the checked-out files, database migrations or container changes already performed. Inspect the application's state after a partial deployment failure.
 Git acceptance and deployment are not a single transaction: a connection failure or a reference update error after deployment may still require checking the server before retrying.
+
+### Interrupted push
+
+If `git push` is interrupted (Ctrl-C or a dropped connection) during deployment, the deployment continues on the server. Follow it in its log:
+
+```sh
+tail -f /root/repos/{{ cookiecutter.repostory_name }}.git/deploy.log
+```
+
+The server's `master` is not updated, because Git could not finish accepting the push. After the deployment finishes, push the same version again: it is deployed once more and `master` is updated.
 
 To rerun deployment of the currently checked-out code independently of a push, log in to the server as `root` and run:
 

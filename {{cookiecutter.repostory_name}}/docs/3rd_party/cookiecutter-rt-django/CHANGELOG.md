@@ -12,6 +12,7 @@ Currently, `cookiecutter-rt-django` has no explicit versioning amd we purely rel
 
 ## [Unreleased]
 
+* Direct deployment runs one deployment at a time: a push or a manual `./deploy.sh` started while another deployment runs is refused before it changes the checkout. The push hook writes the deployment's output to `deploy.log` in the server's bare repository and copies it to the push output, so an interrupted `git push` no longer stops the deployment halfway. **Existing projects updating with `cruft update`:** reinstall the hook as described in the README's "Enable deployment on push" step.
 * The production Django image contains the collected static files again, and the app entrypoint replaces the contents of the static files volume with them on every start, so nginx no longer serves missing or outdated files. Do not store other files in that volume. CI checks that the image contains the admin stylesheet.
 * The production Django image installs `wget` only when Celery and Flower are enabled, since only the Flower health check uses it.
 * The CSP option omits blank directives, blocks inline style attributes explicitly, and emits Trusted Types and report-only directives only when configured. **Existing projects updating with `cruft update`** should merge the new CSP defaults into their local and deployed `.env` files, keeping deliberate overrides. On AWS, apply Terraform and refresh the backend instances.

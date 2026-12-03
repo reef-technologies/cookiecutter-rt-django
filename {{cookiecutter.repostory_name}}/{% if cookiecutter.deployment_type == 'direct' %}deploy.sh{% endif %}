@@ -2,6 +2,17 @@
 # Copyright 2024, Reef Technologies (reef.pl), All rights reserved.
 set -eux
 
+# Run one deployment at a time: pushes and manual runs share this checkout, the app image and the
+# Compose project. The push hook locks this directory before checking out and passes the lock on
+# file descriptor 9; a manual run takes the lock here.
+if [ -z "${DEPLOY_LOCK_HELD:-}" ]; then
+    exec 9<.
+fi
+if ! flock -n 9; then
+    echo "Another deployment is running. Run ./deploy.sh again after it finishes." >&2
+    exit 1
+fi
+
 if [ ! -f ".env" ]; then
     echo "\e[31mPlease setup the environment first!\e[0m";
     exit 1;
