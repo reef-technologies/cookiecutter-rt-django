@@ -56,5 +56,19 @@ fi
 ./deploy.sh </dev/null >"$log" 2>&1 &
 deploy_pid=$!
 echo "Deployment log on the server: $log" >&2 || true
-tail -n +1 -f --pid="$deploy_pid" "$log" >&2 9<&- || true
-wait "$deploy_pid"
+tail -n +1 -f --pid="$deploy_pid" "$log" >&2 9<&- &
+log_pid=$!
+
+deploy_status=0
+wait "$deploy_pid" || deploy_status=$?
+
+# Git can leave the log pipe open after its reader exits. Give tail up to two
+# seconds to flush the remaining output, then stop it so the lock can release.
+if kill -0 "$log_pid" 2>/dev/null; then
+    sleep 2 9<&- &
+    drain_deadline_pid=$!
+    wait -n "$log_pid" "$drain_deadline_pid" 2>/dev/null || true
+    kill "$log_pid" "$drain_deadline_pid" 2>/dev/null || true
+    wait "$log_pid" "$drain_deadline_pid" 2>/dev/null || true
+fi
+exit "$deploy_status"

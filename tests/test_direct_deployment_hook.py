@@ -16,7 +16,10 @@ HOOK = PROJECT / "bin" / "{% if cookiecutter.deployment_type == 'direct' %}deplo
 DEPLOY = PROJECT / "{% if cookiecutter.deployment_type == 'direct' %}deploy.sh{% endif %}"
 GIT_ENV = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
 
-RECORDING_DEPLOY = '#!/bin/sh\nset -eu\n[ ! -f "$GIT_DIR/blocked" ]\ngit rev-parse HEAD >> "$GIT_DIR/deployments"\n'
+RECORDING_DEPLOY = (
+    '#!/bin/sh\nset -eu\n[ ! -f "$GIT_DIR/blocked" ]\n'
+    'git rev-parse HEAD >> "$GIT_DIR/deployments"\necho "Deployment finished."\n'
+)
 
 # Stands in for ssh: the server side runs in its own session, connected to the client only through
 # pipes, as under sshd. Interrupting the client therefore leaves the server side running but
@@ -135,7 +138,8 @@ class DirectDeploymentHookTests(unittest.TestCase):
         d.install_hook()
 
         updated = d.commit("updated")
-        git("push", "production", "HEAD:master")
+        pushed = git("push", "production", "HEAD:master")
+        self.assertIn("Deployment finished.", pushed.stderr)
         self.assertEqual(d.master(), updated)
         self.assertEqual(d.version(), "updated")
         self.assertEqual(d.deployed(), [updated])
@@ -157,6 +161,7 @@ class DirectDeploymentHookTests(unittest.TestCase):
         failed = git("push", "production", "HEAD:master", check=False)
         self.assertNotEqual(failed.returncode, 0)
         self.assertIn("hook declined", failed.stderr)
+        self.assertEqual((d.server / "deploy.log.1").read_text(), "Deployment finished.\n")
         self.assertEqual(d.master(), updated)
         self.assertEqual(git("rev-parse", "HEAD", cwd=d.server).stdout.strip(), incoming)
         self.assertEqual(d.version(), "blocked version")
@@ -262,12 +267,33 @@ class DirectDeploymentHookTests(unittest.TestCase):
             wait_for(lambda: lock_is_free(d.worktree))
             self.assertEqual(d.deployed(), [incoming])
             self.assertIn("output after the client left 3000 ", (d.server / "deploy.log").read_text())
-            # The client left before Git could accept the push; pushing again deploys and accepts it.
-            self.assertEqual(d.master(), d.initial)
-            d.git("push", remote, "HEAD:master", env=ssh_env)
-            self.assertEqual(d.master(), incoming)
-            self.assertEqual(d.deployed(), [incoming, incoming])
-            self.assertIn("output after the client left 3000 ", (d.server / "deploy.log.1").read_text())
+
+    def test_unread_push_output_does_not_hold_deployment_lock(self):
+        deploy_script = RECORDING_DEPLOY + "printf '%010000d\\n' 0\n"
+        with tempfile.TemporaryDirectory() as directory:
+            d = Deployment(Path(directory), deploy_script=deploy_script)
+            hook = d.install_hook()
+            incoming = d.commit("incoming")
+            d.git("push", "production", "HEAD:refs/heads/staging")
+
+            # Keep the pipe open without reading it, like receive-pack after its log reader stops.
+            with subprocess.Popen(
+                [str(hook), "refs/heads/master", d.initial, incoming],
+                cwd=d.server,
+                env=GIT_ENV,
+                stderr=subprocess.PIPE,
+                pipesize=4096,
+                start_new_session=True,
+            ) as process:
+                try:
+                    self.assertEqual(process.wait(timeout=10), 0)
+                    self.assertTrue(lock_is_free(d.worktree))
+                finally:
+                    if process.poll() is None:
+                        os.killpg(process.pid, signal.SIGTERM)
+
+            self.assertEqual(d.deployed(), [incoming])
+            self.assertEqual((d.server / "deploy.log").read_text().splitlines()[-1], "0" * 10_000)
 
     def test_manual_deploy_respects_lock(self):
         with tempfile.TemporaryDirectory() as directory:

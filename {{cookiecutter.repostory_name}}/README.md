@@ -129,7 +129,7 @@ fi
 
 Git invokes `hooks/update` with the branch name and old/new commit IDs before updating the branch. There is no separate manual invocation step.
 The hook checks out the incoming commit with a detached HEAD, then deploys it. This ensures the build uses the incoming version while `master` still points to the previously accepted version.
-The hook writes the deployment's output to `/root/repos/{{ cookiecutter.repostory_name }}.git/deploy.log` and copies it to the push output. The previous deployment's log is kept as `deploy.log.1`.
+The hook writes the full deployment output to `/root/repos/{{ cookiecutter.repostory_name }}.git/deploy.log` and streams it to the push output. It allows up to two seconds for the stream to finish after deployment. The previous deployment's log is kept as `deploy.log.1`.
 The installation disables any `post-receive` hook to prevent a second deployment after the push.
 The installed hook is a copy outside the checked-out application. After changing `bin/deploy-update-hook.sh`, repeat this installation step on the server.
 
@@ -184,7 +184,7 @@ If `git push` is interrupted (Ctrl-C or a dropped connection) during deployment,
 tail -f /root/repos/{{ cookiecutter.repostory_name }}.git/deploy.log
 ```
 
-The server's `master` is not updated, because Git could not finish accepting the push. After the deployment finishes, push the same version again: it is deployed once more and `master` is updated.
+After the deployment finishes, run `git fetch production` to check whether the server accepted the commit. If `production/master` still points to the previous commit, pushing the same version again reruns the deployment.
 
 To rerun deployment of the currently checked-out code independently of a push, log in to the server as `root` and run:
 
