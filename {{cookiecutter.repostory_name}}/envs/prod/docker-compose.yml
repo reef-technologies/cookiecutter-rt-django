@@ -187,9 +187,7 @@ services:
       OTEL_SERVICE_NAME: celery-beat
       {% endif %}
     # no -l/--loglevel: the setup_logging receiver in celery.py sets the level from LOG_LEVEL
-    command: nice celery -A {{cookiecutter.django_project_name}} beat --schedule /tmp/celerybeat-schedule -f /tmp/logs/celery-beat.log
-    volumes:
-      - ./logs:/tmp/logs
+    command: nice celery -A {{cookiecutter.django_project_name}} beat --schedule /tmp/celerybeat-schedule
     depends_on:
       - redis
       - db

@@ -6,7 +6,8 @@ set -eu
 WORKERS="master worker"
 # no -l/--loglevel: the setup_logging receiver in celery.py replaces Celery's logging setup,
 # so the level comes from LOG_LEVEL in settings.py
-OPTIONS="-A {{cookiecutter.django_project_name}} -E --pidfile=/var/run/celery-%n.pid --logfile=/var/log/celery-%n.log"
+# Detached workers close their own stderr, so send their logs to the entrypoint's stderr.
+OPTIONS="-A {{cookiecutter.django_project_name}} -E --pidfile=/var/run/celery-%n.pid --logfile=/proc/$$/fd/2"
 
 PROMETHEUS_EXPORT_MIGRATIONS=0 ./manage.py wait_for_database --timeout 10
 
@@ -39,8 +40,6 @@ stop_workers() {
     exit 0
 }
 trap stop_workers INT TERM
-
-tail -q -f /var/log/celery-*.log &
 
 # check celery status periodically to exit if it crashed
 while true; do
