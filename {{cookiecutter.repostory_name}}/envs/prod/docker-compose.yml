@@ -144,6 +144,7 @@ services:
     image: {{cookiecutter.django_project_name}}/app
     pull_policy: never  # built locally by the `app` service; `docker compose pull` must skip it
     init: true
+    stop_grace_period: 30s
     healthcheck:
       test: celery -A {{cookiecutter.django_project_name}} status > /dev/null || exit 1
     restart: unless-stopped
