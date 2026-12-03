@@ -62,6 +62,11 @@ docker compose exec nginx nginx -s reload || true
 docker compose exec -T nginx sh -c 'curl -fsSk --retry 5 --retry-delay 2 --retry-all-errors \
     --resolve "$NGINX_HOST:443:127.0.0.1" "https://$NGINX_HOST/alive/" -o /dev/null'
 
+# Clean expired sessions after migrations and startup to avoid extending downtime.
+echo "Clearing expired Django sessions"
+docker compose exec -T -e PROMETHEUS_EXPORT_MIGRATIONS=0 app python manage.py clearsessions \
+    || echo "Warning: expired Django session cleanup failed" >&2
+
 # Reclaim disk space; a failed cleanup never fails the deploy. Builds keep
 # reusing the cache they need, so anything unused for 3 days is stale.
 PRUNE_UNTIL="until=72h"

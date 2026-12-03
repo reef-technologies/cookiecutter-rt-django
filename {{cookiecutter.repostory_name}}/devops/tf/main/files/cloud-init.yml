@@ -103,7 +103,11 @@ write_files:
           sed -i '/^GIT_SHA=/d' .env
           echo "GIT_SHA=$GIT_SHA" >> .env
       fi
-      docker compose up -d
+      # The app health check passes after migrations and Gunicorn startup.
+      docker compose up -d --wait --wait-timeout 300 || exit 1
+      echo "Clearing expired Django sessions"
+      docker compose exec -T -e PROMETHEUS_EXPORT_MIGRATIONS=0 app python manage.py clearsessions \
+          || echo "Warning: expired Django session cleanup failed" >&2
 
 runcmd:
   - chown -R ubuntu:ubuntu /home/ubuntu
