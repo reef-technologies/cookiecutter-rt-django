@@ -487,6 +487,8 @@ The restore runs in a single transaction: if any step fails, the database is lef
 
 # Tests / CI
 
+Before running tests locally, follow [Setup development environment](#setup-development-environment) through the Docker Compose startup step.
+
 First install `nox` as tool for running tests and other checks:
 
 ```sh
