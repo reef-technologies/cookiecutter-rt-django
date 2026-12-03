@@ -1,0 +1,20 @@
+#!/bin/sh
+# Usage: celery-healthcheck.sh NAME...
+# Fails unless every named Celery worker node in this container answers a ping.
+# `celery status` passes when any node on the broker answers, so it cannot tell
+# that one of this container's workers is gone.
+set -eu
+
+if [ "$#" -eq 0 ]; then
+    echo "Usage: $0 NAME..." >&2
+    exit 2
+fi
+
+# celery multi names each node NAME@<hostname>
+host=$(uname -n)
+for name in "$@"; do
+    if ! celery -A {{cookiecutter.django_project_name}} inspect ping -d "$name@$host" -t 10 > /dev/null 2>&1; then
+        echo "Celery worker $name@$host did not answer a ping" >&2
+        exit 1
+    fi
+done

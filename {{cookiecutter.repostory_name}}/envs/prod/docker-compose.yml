@@ -146,7 +146,8 @@ services:
     init: true
     stop_grace_period: 30s
     healthcheck:
-      test: celery -A {{cookiecutter.django_project_name}} status > /dev/null || exit 1
+      # node names must match WORKERS in celery-entrypoint.sh
+      test: ./celery-healthcheck.sh master worker
     restart: unless-stopped
     env_file: ./.env
     environment:
