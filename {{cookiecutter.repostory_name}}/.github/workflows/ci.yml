@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [master, main]
 
+permissions:
+  contents: read
+
 jobs:
 {% if cookiecutter.ci_use_linter %}
   linter:
@@ -83,8 +86,6 @@ jobs:
         run: docker compose down -v
   production_config:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
     steps:
       - name: Upgrade CA certificates
         run: sudo apt-get update && sudo apt-get install -y --only-upgrade ca-certificates
