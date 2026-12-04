@@ -10,7 +10,7 @@ if [ -z "$DATABASE_URL" ]; then
 fi
 
 if [[ "$DATABASE_URL" =~ "@db:" ]]; then
-  DOCKER_NETWORK={{cookiecutter.repostory_name}}_default
+  DOCKER_NETWORK="$(docker compose config | sed -n 's/^name: //p')_default"
 else
   DOCKER_NETWORK=host
 fi
