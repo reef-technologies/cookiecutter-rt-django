@@ -107,8 +107,8 @@ if __name__ == "__main__":
     addr_to = parser_result.to_email
     files = parser_result.files or []
     if parser_result.from_email:
-        addr_form = parser_result.from_email
-    if "@" in email_creds.username:
+        addr_from = parser_result.from_email
+    elif "@" in email_creds.username:
         addr_from = email_creds.username
     else:
         addr_from = f"{email_creds.username}@{email_creds.hostname}"
