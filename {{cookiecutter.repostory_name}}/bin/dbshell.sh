@@ -1,10 +1,15 @@
 #!/bin/bash
+set -euo pipefail
 
 if [ "$(basename "$0")" == 'bin' ]; then
   cd ..
 fi
 
-. .env
+DATABASE_URL="$(docker compose config --environment | sed -n 's/^DATABASE_URL=//p')"
+if [ -z "$DATABASE_URL" ]; then
+  echo "DATABASE_URL is not set in .env" >&2
+  exit 1
+fi
 
 if [[ "$DATABASE_URL" =~ "@db:" ]]; then
   DOCKER_NETWORK={{cookiecutter.repostory_name}}_default
