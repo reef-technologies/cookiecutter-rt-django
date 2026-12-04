@@ -1,5 +1,4 @@
 #!/bin/bash
-if [ "$(basename "$0")" == 'bin' ]; then
-  cd ..
-fi
+set -euo pipefail
+cd "$(dirname "$0")/.."
 docker compose exec app python manage.py "$@"

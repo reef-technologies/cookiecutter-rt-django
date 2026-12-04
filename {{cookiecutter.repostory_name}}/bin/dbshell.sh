@@ -1,9 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-if [ "$(basename "$0")" == 'bin' ]; then
-  cd ..
-fi
+cd "$(dirname "$0")/.."
 
 DATABASE_URL="$(docker compose config --environment | sed -n 's/^DATABASE_URL=//p')"
 if [ -z "$DATABASE_URL" ]; then
