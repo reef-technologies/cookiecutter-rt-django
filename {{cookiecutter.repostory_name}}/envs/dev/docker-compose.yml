@@ -19,7 +19,7 @@ services:
   db:
     image: postgres:14-alpine
     healthcheck:
-      test: pg_isready -U ${POSTGRES_USER} || exit 1
+      test: pg_isready -h 127.0.0.1 -U ${POSTGRES_USER} -d ${POSTGRES_DB} || exit 1
     environment:
       - POSTGRES_DB=${POSTGRES_DB}
       - POSTGRES_USER=${POSTGRES_USER}
