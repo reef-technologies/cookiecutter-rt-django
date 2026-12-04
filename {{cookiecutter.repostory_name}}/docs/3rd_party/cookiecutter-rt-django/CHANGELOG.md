@@ -12,6 +12,7 @@ Currently, `cookiecutter-rt-django` has no explicit versioning amd we purely rel
 
 ## [Unreleased]
 
+* The backups image builds again: it takes `sentry-cli` from `getsentry/sentry-cli:3.8.2` instead of `:latest`. Since 2026-12-04 `:latest` is the 4.x CLI, a different tool whose image has no `/bin/sentry-cli`, so the image failed to build. **Existing projects** that cannot update right away can apply the same one-line change in `backups/Dockerfile`.
 * Direct deployment runs one deployment at a time: a push or a manual `./deploy.sh` started while another deployment runs is refused before it changes the checkout. The push hook writes the deployment's output to `deploy.log` in the server's bare repository and copies it to the push output, so an interrupted `git push` no longer stops the deployment halfway. **Existing projects updating with `cruft update`:** reinstall the hook as described in the README's "Enable deployment on push" step.
 * The production Django image contains the collected static files again, and the app entrypoint replaces the contents of the static files volume with them on every start, so nginx no longer serves missing or outdated files. Do not store other files in that volume. CI checks that the image contains the admin stylesheet.
 * The production Django image installs `wget` only when Celery and Flower are enabled, since only the Flower health check uses it.
