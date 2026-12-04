@@ -45,6 +45,10 @@ If this project has users and USER_STORIES.md doesn't exist or is empty, inform 
 - Before marking a task as done, make sure tests and linters {% if cookiecutter.ci_use_typechecker %} and type checks {% endif %} pass. The general README.md contains instructions for running these checks.
 - Follow the rules described in [engineering-standards.md](engineering-standards.md). Each task should be explicitly checked for correctness in adherence to the engineering standards.
 
+## Code review
+
+Every review of a change, by a person or an agent, follows [CODE_REVIEW.md](CODE_REVIEW.md). Put project-specific review checks in its "Project checks" section.
+
 ## Local instructions
 
 After reading this file, read `AGENTS.local.md` if it exists.
