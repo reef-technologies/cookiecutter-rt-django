@@ -324,31 +324,24 @@ For more details see [README_AWS.md](README_AWS.md)
 # Backups
 
 <details>
-<summary>Click to for backup setup & recovery information</summary>
+<summary>Backup setup and recovery</summary>
 
-Backups are managed by `backups` container.
+The `backups` service provides the `backups` command.
 
 ## Local volume
 
-By default, backups will be created [periodically](backups/backup.cron) and stored in `backups` volume.
+The [cron schedule](backups/cron.d/backup) creates a database dump daily at 03:00 and rotates local dumps at 05:00. Local dumps are stored in the `backups` volume, mounted at `/var/backups`.
 
 ### Backups rotation
-Set env var:
-- `BACKUP_LOCAL_ROTATE_KEEP_LAST`
+Set `BACKUP_LOCAL_ROTATE_KEEP_LAST` in `.env` to the number of local dumps to retain. To run rotation manually, use `docker compose run --rm backups backups rotate`.
 
-### Email
+### Manual backups
 
-Local backups may be sent to email manually. Set env vars:
-- `EMAIL_HOST`
-- `EMAIL_PORT`
-- `EMAIL_HOST_USER`
-- `EMAIL_HOST_PASSWORD`
-- `DEFAULT_FROM_EMAIL`
-
-Then run:
 ```sh
-docker compose run --rm -e EMAIL_TARGET=youremail@domain.com backups ./backup-db.sh
+docker compose run --rm backups backups create
 ```
+
+The command saves the dump to the local volume and uploads a copy to Backblaze B2 when `BACKUP_B2_BUCKET` is configured.
 
 ## B2 cloud storage
 
@@ -377,25 +370,27 @@ Fill in `.env` file:
 ## List all available backups
 
 ```sh
-docker compose run --rm backups ./list-backups.sh
+docker compose run --rm backups backups list
+docker compose run --rm backups backups list --format table
 ```
 
-## Restoring system from backup after a catastrophical failure
+The default JSON output lists local and configured B2 dumps, newest first. Each object contains `location` (a local path or B2 object name), `created_at` (a UTC timestamp), and `size_bytes`.
 
-1. Follow the instructions above to set up a new production environment
-2. Restore the database using one of
+## Restore a database after a failure
+
+1. Follow the instructions above to set up a new production environment.
+2. Restore from a local dump, a B2 object name (including the configured folder, if any), or a B2 file ID.
 ```sh
-docker compose run --rm backups ./restore-db.sh /var/backups/{backup-name}.dump.zstd
+docker compose run --rm -T backups backups restore /var/backups/{backup-name}.dump.zstd
 
-docker compose run --rm backups ./restore-db.sh b2://{bucket-name}/{backup-name}.dump.zstd
-docker compose run --rm backups ./restore-db.sh b2id://{ID}
+docker compose run --rm -T backups backups restore b2://{bucket-name}/{object-name}
+docker compose run --rm -T backups backups restore b2id://{file-id}
 ```
-3. See if everything works
-4. Make sure everything is filled up in `.env`, error reporting integration, email accounts etc
+3. Check that the application works and that `.env` has the required settings.
 
 ## Monitoring
 
-`backups` container runs a simple server which [exposes essential metrics about backups](backups/bin/serve_metrics.py).
+The service runs `backups serve-metrics` to expose [Prometheus metrics](backups/src/backups/metrics.py) on port 8000.
 
 </details>
 

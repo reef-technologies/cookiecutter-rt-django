@@ -1,2 +1,2 @@
-0 3 * * * root /root/backup-db.sh > /proc/1/fd/1 2>&1
-0 5 * * * root /root/rotate-local-backups.sh > /proc/1/fd/1 2>&1
+0 3 * * * root /root/.venv/bin/backups create > /proc/1/fd/1 2>&1
+0 5 * * * root /root/.venv/bin/backups rotate > /proc/1/fd/1 2>&1

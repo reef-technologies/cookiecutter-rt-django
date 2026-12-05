@@ -14,8 +14,14 @@ docker compose build --pull --build-arg GIT_SHA="$GIT_SHA"
 docker compose pull --ignore-buildable
 
 docker compose up -d db  # in case it hasn't been launched before
-# backup db before any database changes
-docker compose run --rm backups ./backup-db.sh
+
+DEPLOY_BACKUP_DEBOUNCE_SECONDS=3600
+LAST_BACKUP_AT=$(docker compose run --rm -T backups bash -o pipefail -c 'backups list | jq -r ".[0].created_at // empty"')
+LAST_BACKUP_EPOCH=$(date -d "${LAST_BACKUP_AT:-1970-01-01 UTC}" +%s)
+AGE_SECONDS=$(( $(date +%s) - LAST_BACKUP_EPOCH ))
+if [ "$AGE_SECONDS" -gt "$DEPLOY_BACKUP_DEBOUNCE_SECONDS" ]; then
+    docker compose run --rm -T backups backups create
+fi
 
 # collect static files to external storage while old app is still running
 # docker compose run --rm app sh -c "python manage.py collectstatic --no-input"

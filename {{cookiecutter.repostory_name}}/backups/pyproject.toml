@@ -1,0 +1,26 @@
+[project]
+name = "backups"
+version = "0.1.0"
+description = "Manage PostgreSQL backups"
+requires-python = ">=3.13"
+dependencies = [
+    "structlog>=25.2.0",
+    "click>=8.5.0",
+    "b2sdk>=2.10.2",
+    "prometheus-client>=0.21.1",
+    "b2>=4.5.0",
+    "sentry-sdk>=2.53.0",
+    "tabulate>=0.9.0",
+]
+
+[project.scripts]
+backups = "backups.__main__:cli"
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv]
+constraint-dependencies = [
+    "certifi>=2026.10.19",  # emSign CA removal
+]

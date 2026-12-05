@@ -65,7 +65,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-apt-get install -y apt-transport-https curl gpg python3-pip rng-tools
+apt-get install -y apt-transport-https curl gpg rng-tools
 
 if [ ! -x "${DOCKER_BIN}" ] || [ -z "${DOCKER_COMPOSE_INSTALLED}" ]; then
     install -m 0755 -d /etc/apt/keyrings
