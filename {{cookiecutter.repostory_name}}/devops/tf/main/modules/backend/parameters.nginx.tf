@@ -38,9 +38,12 @@ resource "aws_ssm_parameter" "helpers" {
   value   = file(local.helpers[count.index].content)
 }
 
+# Compressed like docker-compose.yml (see parameters.docker-compose.tf): with monitoring on,
+# default.conf.template is larger than the 4 KB of a Standard parameter.
 resource "aws_ssm_parameter" "templates" {
   count   = length(local.templates)
-  name    = "/application/${var.name}/${var.env}/nginx/templates/${local.templates[count.index].name}"
+  name    = "/application/${var.name}/${var.env}/nginx/templates/${local.templates[count.index].name}.gz.b64"
   type    = "SecureString"
-  value   = file(local.templates[count.index].content)
+  tier    = "Intelligent-Tiering"
+  value   = base64gzip(file(local.templates[count.index].content))
 }

@@ -54,9 +54,9 @@ services:
         awslogs-create-group: "true"
 
   backups:
-    build:
-      context: backups/
-      dockerfile: Dockerfile
+    # The instance has no copy of the repository to build from; devops/scripts/build-backend.sh
+    # builds this image and pushes it next to the application image.
+    image: ${ecr_base_url}/${name}-${env}:backups-latest
     init: true
     restart: unless-stopped
     environment:

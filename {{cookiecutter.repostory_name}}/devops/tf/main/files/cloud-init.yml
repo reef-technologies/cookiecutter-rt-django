@@ -84,7 +84,13 @@ write_files:
 
       aws ssm describe-parameters | jq -r '.Parameters[].Name' | grep "\/application\/$APP_NAME\/$APP_ENV" | sed "s/\/application.*$APP_ENV\///" | while read -r FILE; do
           mkdir -p $(dirname "$FILE");
-          aws ssm get-parameter --name "/application/$APP_NAME/$APP_ENV/$FILE" --output text --with-decrypt --query 'Parameter.Value' | sed "s/###//g" > "$FILE";
+          case "$FILE" in
+              # gzip-compressed and base64-encoded, to fit the size limit of a parameter
+              *.gz.b64)
+                  aws ssm get-parameter --name "/application/$APP_NAME/$APP_ENV/$FILE" --output text --with-decrypt --query 'Parameter.Value' | base64 -d | gunzip | sed "s/###//g" > "$${FILE%.gz.b64}";;
+              *)
+                  aws ssm get-parameter --name "/application/$APP_NAME/$APP_ENV/$FILE" --output text --with-decrypt --query 'Parameter.Value' | sed "s/###//g" > "$FILE";;
+          esac
       done
 
       source .envrc

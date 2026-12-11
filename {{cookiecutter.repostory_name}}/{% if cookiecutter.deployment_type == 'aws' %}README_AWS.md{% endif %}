@@ -5,7 +5,7 @@ The deployment is split into two steps:
 Files related to AWS deployment has been generated in `devops/` directory.
 
 By convention, projects that are meant to be deployed to AWS have a `deploy-to-aws.sh` script in the root dir and a `devops` directory.
-The script builds the docker image, uploads it and tells AWS to reload the app (causing a new ec2 machine to be spawned).
+The script builds the docker images of the app and of the `backups` service, uploads them and tells AWS to reload the app (causing a new ec2 machine to be spawned).
 In the `devops` directory you will find terraform configuration.
 
 If you want to deploy your app to an AWS environment, you need to do following steps:
@@ -129,6 +129,11 @@ In case you need to add confidential files (like a GCP credentials file) you can
 These will only be accessible to people that access to AWS or EC2 machines, not to people who have access to this repository.
 One such parameter, namely `/application/{{ cookiecutter.aws_project_name }}/{env}/secret.env` is treated specially - if it exists (it doesn't by default) its contents are appended to `.env` during EC2 machine provisioning - this is a convenient way of supplying pieces of confidential information, like external systems' access keys to `.env`.
 
+A Standard parameter holds 4 KB.
+A parameter whose name ends in `.gz.b64` holds its file gzip-compressed and base64-encoded; provisioning decodes it and saves the file without the suffix.
+Terraform stores `docker-compose.yml`{% if cookiecutter.observability %}, `alloy/config.alloy`{% endif %} and the nginx templates this way.
+A larger file of your own can be stored the same way, as the output of `gzip -c FILE | base64 -w0`.
+
 ## Shared Django cache
 
 Point all app instances in an environment at the same writable external Redis or Valkey endpoint. Add `CACHE_URL` to the environment's `secret.env` SSM parameter, for example `CACHE_URL=rediss://cache.internal:6379/2` for a TLS-enabled endpoint that supports database `/2`. Refresh the EC2 instances to load the new value.
@@ -140,7 +145,7 @@ The project ships a Grafana Alloy collector as part of `docker-compose.yml`, alo
 
 ### Alloy configuration
 
-`alloy/config.alloy` is deployed as an SSM parameter at `/application/{{ cookiecutter.aws_project_name }}/{env}/alloy/config.alloy`, managed by terraform (see `devops/tf/main/modules/backend/parameters.docker-compose.tf`). Cloud init writes it to `alloy/config.alloy` next to `docker-compose.yml` on the EC2 host. Any change to `config.alloy` therefore requires a `terraform apply` plus a refresh of the EC2 instance — editing the file in place on the box is overwritten on the next provision.
+`alloy/config.alloy` is deployed as an SSM parameter at `/application/{{ cookiecutter.aws_project_name }}/{env}/alloy/config.alloy.gz.b64`, compressed (see [Adding secrets to the projects](#adding-secrets-to-the-projects)) and managed by terraform (see `devops/tf/main/modules/backend/parameters.docker-compose.tf`). Cloud init writes it to `alloy/config.alloy` next to `docker-compose.yml` on the EC2 host. Any change to `config.alloy` therefore requires a `terraform apply` plus a refresh of the EC2 instance — editing the file in place on the box is overwritten on the next provision.
 
 ### Required secrets in `.env`
 
