@@ -1,0 +1,26 @@
+# Host collector of the vulnerability scanning, see ../../files/rt-security-collector.yml.
+
+resource "aws_ssm_parameter" "rt_security_collector" {
+  name = "/application/${var.name}/${var.env}/rt-security-collector.yml"
+  type = "SecureString"
+  value = templatefile("../../files/rt-security-collector.yml", {
+    name   = var.name
+    env    = var.env
+    region = var.region
+  })
+}
+
+# The collector uploads with the instance role, which may only add files under
+# hosts/<name>-<env>/ of the rt-security store.
+resource "aws_iam_role_policy" "rt_security_collector" {
+  name = "rt-security-collector"
+  role = aws_iam_role.self.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = "s3:PutObject"
+      Resource = "arn:${data.aws_partition.self.partition}:s3:::{{ cookiecutter.rt_security_store }}/hosts/${var.name}-${var.env}/*"
+    }]
+  })
+}

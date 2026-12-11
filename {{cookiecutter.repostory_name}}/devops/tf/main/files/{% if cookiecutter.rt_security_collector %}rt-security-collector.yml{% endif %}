@@ -1,0 +1,44 @@
+# Host collector of the vulnerability scanning, included by docker-compose.yml. Once a day it
+# uploads a record of the host and the SBOMs of its running images to hosts/${name}-${env}/ of
+# the rt-security store, with the credentials of the instance role (modules/backend/rt-security.tf).
+# It has a file of its own because an SSM parameter holds at most 4 KB.
+# https://github.com/reef-technologies/rt-security/tree/master/collector
+services:
+  rt-security-collector:
+    image: ghcr.io/reef-technologies/rt-security-collector:1.0.0
+    # One collector per host: a second project on the same host cannot start another one.
+    container_name: rt-security-collector
+    init: true
+    restart: unless-stopped
+    environment:
+      - HOST_ID=${name}-${env}
+      - BUCKET={{ cookiecutter.rt_security_store }}
+      - AWS_DEFAULT_REGION={{ cookiecutter.rt_security_store_region }}
+    volumes:
+      # The Docker socket, to list the running containers and read their images.
+      - /var/run/docker.sock:/var/run/docker.sock
+      # What Syft catalogs: the package database and the OS release.
+      - /var/lib/dpkg:/hostpkg/var/lib/dpkg:ro
+      - /etc/os-release:/hostpkg/etc/os-release:ro
+      - /usr/lib/os-release:/hostpkg/usr/lib/os-release:ro
+      # What the host record reads: pending updates, automatic updates, reboot, AWS CLI.
+      - /etc/apt:/host/etc/apt:ro
+      - /var/lib/apt:/host/var/lib/apt:ro
+      - /etc/systemd/system:/host/etc/systemd/system:ro
+      - /var/log:/host/var/log:ro
+      - /run:/host/run:ro
+      - /usr/local:/host/usr/local:ro
+      # Which image SBOMs were uploaded in the last 7 days.
+      - rt-security-collector:/var/lib/rt-security-collector
+    mem_limit: 1536m
+    cpus: 1
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: ${region}
+        awslogs-group: /aws/ec2/${name}-${env}
+        tag: '$${INSTANCE_ID_SUBST}-rt-security-collector'
+        awslogs-create-group: "true"
+
+volumes:
+  rt-security-collector:

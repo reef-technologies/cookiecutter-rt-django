@@ -10,6 +10,11 @@ x-otel-app-envs: &otel-app-envs
   OTEL_SERVICE_INSTANCE_ID: $${OTEL_SERVICE_INSTANCE_ID:-}
 {% endif %}
 
+{% if cookiecutter.rt_security_collector %}
+include:
+  - rt-security-collector.yml
+
+{% endif %}
 services:
   app:
     image: ${ecr_base_url}/${ecr_image}

@@ -38,6 +38,14 @@ resource "aws_launch_template" "self" {
   vpc_security_group_ids = [
     aws_security_group.internal.id
   ]
+{% if cookiecutter.rt_security_collector %}
+
+  # The rt-security collector fetches the instance role's credentials with IMDSv2 from a
+  # container, one network hop further away than the host.
+  metadata_options {
+    http_put_response_hop_limit = 2
+  }
+{% endif %}
 }
 
 resource "aws_autoscaling_group" "self" {
