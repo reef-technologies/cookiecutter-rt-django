@@ -328,6 +328,50 @@ def test_node_exporter_compose(session, cruft_config_name):
 
 
 @nox.session(python=PYTHON_VERSION, tags=["crufted_project"])
+@nox.parametrize("enabled", [True, False], ids=["collector", "no_collector"])
+def test_rt_security_collector(session, enabled):
+    """Check that both deployments get the same host collector, and only when it is asked for."""
+    import yaml
+
+    config = get_cruft_config(deployment_type="aws", rt_security_collector=enabled)
+    with crufted_project(session, config) as project_path:
+        tf = project_path / "devops/tf/main"
+        direct = yaml.safe_load((project_path / "envs/prod/docker-compose.yml").read_text())
+        aws = yaml.safe_load((tf / "files/docker-compose.yml").read_text().replace("$${", "${").replace("###", ""))
+        fragment_path = tf / "files/rt-security-collector.yml"
+        fragment = yaml.safe_load(fragment_path.read_text().replace("$${", "${")) if fragment_path.exists() else None
+        role_policy_exists = (tf / "modules/backend/rt-security.tf").exists()
+        hop_limit_set = "http_put_response_hop_limit = 2" in (tf / "modules/backend/ec2-autoscale.tf").read_text()
+
+    found = {
+        "direct service": "rt-security-collector" in direct["services"],
+        "direct volume": "rt-security-collector" in direct["volumes"],
+        "aws compose include": "include" in aws,
+        "aws compose file": fragment is not None,
+        "aws role policy": role_policy_exists,
+        "aws metadata hop limit": hop_limit_set,
+    }
+    if set(found.values()) != {enabled}:
+        session.error(f"rt_security_collector={enabled}, but the project has: {found}")
+    if not enabled:
+        return
+
+    if aws["include"] != [fragment_path.name] or list(fragment["volumes"]) != ["rt-security-collector"]:
+        session.error(f"the AWS compose file includes {aws['include']}, the collector's file has {fragment['volumes']}")
+    # the deployments differ only in where the settings come from and where the logs go
+    direct_service, aws_service = (
+        {key: value for key, value in service.items() if key not in {"environment", "logging"}}
+        for service in (direct["services"]["rt-security-collector"], fragment["services"]["rt-security-collector"])
+    )
+    if direct_service != aws_service:
+        session.error(
+            "rt-security-collector differs between envs/prod/docker-compose.yml and "
+            f"devops/tf/main/files/{fragment_path.name}:\n"
+            f"direct: {json.dumps(direct_service, indent=2)}\naws: {json.dumps(aws_service, indent=2)}"
+        )
+
+
+@nox.session(python=PYTHON_VERSION, tags=["crufted_project"])
 def test_check_template_update(session):
     """Check that the generated `bin/check-template-update.sh` reports how far the project lags the template."""
     template_path = ROOT.absolute()

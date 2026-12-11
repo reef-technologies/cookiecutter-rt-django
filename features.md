@@ -60,6 +60,8 @@
   A+ 100/100/90/90 (to keep compatibility with some older clients)
 - Optional fingerprinting of users on backend and frontend sides
 - [security.txt](https://www.rfc-editor.org/rfc/rfc9116) security vulnerabilities reporting channel
+- Host collector for vulnerability scanning ([rt-security](https://github.com/reef-technologies/rt-security/tree/master/collector)), enabled with `rt_security_collector`:
+  once a day it uploads a record of the host and the SBOMs of its running images to an S3 store, with the instance role on AWS
 
 ## Reliability
 

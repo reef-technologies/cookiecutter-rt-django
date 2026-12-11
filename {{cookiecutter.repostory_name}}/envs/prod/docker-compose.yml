@@ -358,6 +358,45 @@ services:
     logging:
       <<: *logging
   {% endif %}
+  {% if cookiecutter.rt_security_collector %}
+
+  # Host collector of the vulnerability scanning: once a day it uploads a record of the host and
+  # the SBOMs of its running images to hosts/<RT_SECURITY_HOST_ID>/ of the rt-security store.
+  # It stays idle until RT_SECURITY_HOST_ID and the credential are set in .env.
+  # https://github.com/reef-technologies/rt-security/tree/master/collector
+  rt-security-collector:
+    image: ghcr.io/reef-technologies/rt-security-collector:1.0.0
+    # One collector per host: a second project on the same host cannot start another one.
+    container_name: rt-security-collector
+    init: true
+    restart: unless-stopped
+    environment:
+      - HOST_ID=${RT_SECURITY_HOST_ID:-}
+      - BUCKET=${RT_SECURITY_BUCKET:-{{ cookiecutter.rt_security_store }}}
+      - AWS_DEFAULT_REGION=${RT_SECURITY_REGION:-{{ cookiecutter.rt_security_store_region }}}
+      - AWS_ACCESS_KEY_ID=${RT_SECURITY_ACCESS_KEY_ID:-}
+      - AWS_SECRET_ACCESS_KEY=${RT_SECURITY_SECRET_ACCESS_KEY:-}
+    volumes:
+      # The Docker socket, to list the running containers and read their images.
+      - /var/run/docker.sock:/var/run/docker.sock
+      # What Syft catalogs: the package database and the OS release.
+      - /var/lib/dpkg:/hostpkg/var/lib/dpkg:ro
+      - /etc/os-release:/hostpkg/etc/os-release:ro
+      - /usr/lib/os-release:/hostpkg/usr/lib/os-release:ro
+      # What the host record reads: pending updates, automatic updates, reboot, AWS CLI.
+      - /etc/apt:/host/etc/apt:ro
+      - /var/lib/apt:/host/var/lib/apt:ro
+      - /etc/systemd/system:/host/etc/systemd/system:ro
+      - /var/log:/host/var/log:ro
+      - /run:/host/run:ro
+      - /usr/local:/host/usr/local:ro
+      # Which image SBOMs were uploaded in the last 7 days.
+      - rt-security-collector:/var/lib/rt-security-collector
+    mem_limit: 1536m
+    cpus: 1
+    logging:
+      <<: *logging
+  {% endif %}
 
 volumes:
   backend-static:
@@ -366,4 +405,7 @@ volumes:
   nodeexporter_collectors:
   {% if cookiecutter.observability %}
   alloy-data:
+  {% endif %}
+  {% if cookiecutter.rt_security_collector %}
+  rt-security-collector:
   {% endif %}
