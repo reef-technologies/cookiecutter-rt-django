@@ -32,6 +32,8 @@ RUN ENV=prod ENV_FILL_MISSING_VALUES=1 SECRET_KEY=dummy uv run --no-sync python3
 FROM $BASE_IMAGE AS secondary-image
 ARG GIT_SHA=unknown
 LABEL builder=false
+# The commit lets a scan of the running image tell which code it was built from.
+LABEL org.opencontainers.image.revision="${GIT_SHA}"
 {% if cookiecutter.use_celery and cookiecutter.use_flower %}
 
 # wget is used by the celery-flower health check
