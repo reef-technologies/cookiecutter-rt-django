@@ -1,9 +1,10 @@
 locals {
   name_env    = "${var.name}-${var.env}"
   cloudinit   = templatefile("../../files/cloud-init.yml", {
-    name      = var.name
-    env       = var.env
-    region    = var.region
+    name         = var.name
+    env          = var.env
+    region       = var.region
+    files_bucket = aws_s3_bucket.files.id
   })
 }
 
