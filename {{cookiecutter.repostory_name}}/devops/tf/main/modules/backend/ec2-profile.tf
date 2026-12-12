@@ -1,3 +1,5 @@
+data "aws_partition" "self" {}
+
 resource "aws_iam_role" "self" {
   name                = "${var.name}-${var.env}-ec2-role"
 

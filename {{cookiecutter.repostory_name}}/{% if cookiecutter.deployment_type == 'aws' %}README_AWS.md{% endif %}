@@ -124,15 +124,14 @@ Cloud init is configured to provision EC2 machines spun up as part of this proje
 As part of this provisioning, SSM parameters following a specific name convention are read and saved as files in EC2's home directory (RDS access details are managed in another way).
 SSM parameters can be managed via AWS console (Systems Manager -> Parameter Store) or via AWS CLI (`aws ssm`).
 The naming convention is `/application/{{ cookiecutter.aws_project_name }}/{env}/{path_of_the_file_to_be_created}`, for example `/application/project/staging/.env`.
-A few such parameters are managed by terraform in this project (e.g. `.env`, `docker-compose.yml`) and more can be added.
+A few such parameters are managed by terraform in this project (e.g. `.env`) and more can be added.
 In case you need to add confidential files (like a GCP credentials file) you can simply create appropriate SSM parameters.
 These will only be accessible to people that access to AWS or EC2 machines, not to people who have access to this repository.
 One such parameter, namely `/application/{{ cookiecutter.aws_project_name }}/{env}/secret.env` is treated specially - if it exists (it doesn't by default) its contents are appended to `.env` during EC2 machine provisioning - this is a convenient way of supplying pieces of confidential information, like external systems' access keys to `.env`.
 
-A Standard parameter holds 4 KB.
-A parameter whose name ends in `.gz.b64` holds its file gzip-compressed and base64-encoded; provisioning decodes it and saves the file without the suffix.
-Terraform stores `docker-compose.yml`{% if cookiecutter.observability %}, `alloy/config.alloy`{% endif %} and the nginx templates this way.
-A larger file of your own can be stored the same way, as the output of `gzip -c FILE | base64 -w0`.
+Configuration files that are not secret, such as `docker-compose.yml`, the nginx templates{% if cookiecutter.observability %} and `alloy/config.alloy`{% endif %}, are not SSM parameters: a Standard parameter holds 4 KB and may not contain double curly braces.
+Terraform creates a private S3 bucket for each environment and uploads them there (see `devops/tf/main/modules/backend/files.tf`).
+Provisioning saves every object of that bucket at the path given by its key, before the SSM parameters.
 
 ## Shared Django cache
 
@@ -145,7 +144,7 @@ The project ships a Grafana Alloy collector as part of `docker-compose.yml`, alo
 
 ### Alloy configuration
 
-`alloy/config.alloy` is deployed as an SSM parameter at `/application/{{ cookiecutter.aws_project_name }}/{env}/alloy/config.alloy.gz.b64`, compressed (see [Adding secrets to the projects](#adding-secrets-to-the-projects)) and managed by terraform (see `devops/tf/main/modules/backend/parameters.docker-compose.tf`). Cloud init writes it to `alloy/config.alloy` next to `docker-compose.yml` on the EC2 host. Any change to `config.alloy` therefore requires a `terraform apply` plus a refresh of the EC2 instance — editing the file in place on the box is overwritten on the next provision.
+`alloy/config.alloy` is deployed as an object in the environment's S3 files bucket and managed by terraform (see `devops/tf/main/modules/backend/files.tf`). Cloud init writes it to `alloy/config.alloy` next to `docker-compose.yml` on the EC2 host. Any change to `config.alloy` therefore requires a `terraform apply` plus a refresh of the EC2 instance — editing the file in place on the box is overwritten on the next provision.
 
 ### Required secrets in `.env`
 

@@ -99,7 +99,7 @@ services:
     logging: &exporter_logging
       driver: journald
       options:
-        tag: '{% raw %}{###{.Name}###}{% endraw %}'
+        tag: '{% raw %}{{.Name}}{% endraw %}'
 
   cadvisor:
     image: ghcr.io/google/cadvisor:v0.60.5
