@@ -314,9 +314,9 @@ def test_node_exporter_compose(session, cruft_config_name):
     with crufted_project(session, get_cruft_config(cruft_config_name, deployment_type="aws")) as project_path:
         # AWS projects also contain the direct deployment's compose file
         direct = yaml.safe_load((project_path / "envs/prod/docker-compose.yml").read_text())
-        # the AWS file is a Terraform template; undo its escaping and the "###" that cloud-init strips on the host
+        # the AWS file is a Terraform template; undo its escaping
         aws_template = (project_path / "devops/tf/main/files/docker-compose.yml").read_text()
-        aws = yaml.safe_load(aws_template.replace("$${", "${").replace("###", ""))
+        aws = yaml.safe_load(aws_template.replace("$${", "${"))
 
     direct_service = direct["services"]["node-exporter"]
     aws_service = aws["services"]["node-exporter"]
