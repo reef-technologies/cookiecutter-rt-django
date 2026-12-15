@@ -1,9 +1,10 @@
 locals {
   name_env    = "${var.name}-${var.env}"
   cloudinit   = templatefile("../../files/cloud-init.yml", {
-    name      = var.name
-    env       = var.env
-    region    = var.region
+    name         = var.name
+    env          = var.env
+    region       = var.region
+    files_bucket = aws_s3_bucket.files.id
   })
 }
 
@@ -38,14 +39,16 @@ resource "aws_launch_template" "self" {
   vpc_security_group_ids = [
     aws_security_group.internal.id
   ]
-{% if cookiecutter.rt_security_collector %}
 
-  # The rt-security collector fetches the instance role's credentials with IMDSv2 from a
-  # container, one network hop further away than the host.
-  metadata_options {
-    http_put_response_hop_limit = 2
-  }
+  # An instance reads these files while it starts.
+  depends_on = [
+    aws_iam_role_policy.files,
+    aws_s3_object.compose,
+    aws_s3_object.nginx,
+{% if cookiecutter.observability %}
+    aws_s3_object.alloy_config,
 {% endif %}
+  ]
 }
 
 resource "aws_autoscaling_group" "self" {

@@ -82,6 +82,10 @@ write_files:
       export APP_NAME=${name}
       export APP_ENV=${env}
 
+      # Configuration files: the objects of the files bucket, each saved at the path given by its key
+      aws s3 cp --recursive --no-progress --region ${region} "s3://${files_bucket}/" . || exit 1
+
+      # Secrets and small values: the SSM parameters under /application/$APP_NAME/$APP_ENV/
       aws ssm describe-parameters | jq -r '.Parameters[].Name' | grep "\/application\/$APP_NAME\/$APP_ENV" | sed "s/\/application.*$APP_ENV\///" | while read -r FILE; do
           mkdir -p $(dirname "$FILE");
           aws ssm get-parameter --name "/application/$APP_NAME/$APP_ENV/$FILE" --output text --with-decrypt --query 'Parameter.Value' | sed "s/###//g" > "$FILE";

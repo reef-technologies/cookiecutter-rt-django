@@ -361,21 +361,17 @@ services:
   {% if cookiecutter.rt_security_collector %}
 
   # Host collector of the vulnerability scanning: once a day it uploads a record of the host and
-  # the SBOMs of its running images to hosts/<RT_SECURITY_HOST_ID>/ of the rt-security store.
-  # It stays idle until RT_SECURITY_HOST_ID and the credential are set in .env.
+  # the SBOMs of its running images. It uses the host's login on the monitoring gateway,
+  # LOKI_USER and LOKI_PASSWORD, and stays idle without one.
   # https://github.com/reef-technologies/rt-security/tree/master/collector
   rt-security-collector:
-    image: ghcr.io/reef-technologies/rt-security-collector:1.0.0
-    # One collector per host: a second project on the same host cannot start another one.
-    container_name: rt-security-collector
+    image: ghcr.io/reef-technologies/rt-security-collector:1.1.0
     init: true
     restart: unless-stopped
     environment:
-      - HOST_ID=${RT_SECURITY_HOST_ID:-}
-      - BUCKET=${RT_SECURITY_BUCKET:-{{ cookiecutter.rt_security_store }}}
-      - AWS_DEFAULT_REGION=${RT_SECURITY_REGION:-{{ cookiecutter.rt_security_store_region }}}
-      - AWS_ACCESS_KEY_ID=${RT_SECURITY_ACCESS_KEY_ID:-}
-      - AWS_SECRET_ACCESS_KEY=${RT_SECURITY_SECRET_ACCESS_KEY:-}
+      - GATEWAY_URL={{ cookiecutter.rt_security_gateway_url }}
+      - GATEWAY_USER=${LOKI_USER:-}
+      - GATEWAY_PASSWORD=${LOKI_PASSWORD:-}
     volumes:
       # The Docker socket, to list the running containers and read their images.
       - /var/run/docker.sock:/var/run/docker.sock

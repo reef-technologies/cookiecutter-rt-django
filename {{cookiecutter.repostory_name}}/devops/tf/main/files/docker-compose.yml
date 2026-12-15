@@ -10,11 +10,6 @@ x-otel-app-envs: &otel-app-envs
   OTEL_SERVICE_INSTANCE_ID: $${OTEL_SERVICE_INSTANCE_ID:-}
 {% endif %}
 
-{% if cookiecutter.rt_security_collector %}
-include:
-  - rt-security-collector.yml
-
-{% endif %}
 services:
   app:
     image: ${ecr_base_url}/${ecr_image}
@@ -59,9 +54,9 @@ services:
         awslogs-create-group: "true"
 
   backups:
-    build:
-      context: backups/
-      dockerfile: Dockerfile
+    # The instance has no copy of the repository to build from; devops/scripts/build-backend.sh
+    # builds this image and pushes it next to the application image.
+    image: ${ecr_base_url}/${name}-${env}:backups-latest
     init: true
     restart: unless-stopped
     environment:
@@ -104,7 +99,7 @@ services:
     logging: &exporter_logging
       driver: journald
       options:
-        tag: '{% raw %}{###{.Name}###}{% endraw %}'
+        tag: '{% raw %}{{.Name}}{% endraw %}'
 
   cadvisor:
     image: ghcr.io/google/cadvisor:v0.60.5
@@ -220,6 +215,46 @@ services:
         tag: '$${INSTANCE_ID_SUBST}-alloy'
         awslogs-create-group: "true"
   {% endif %}
+  {% if cookiecutter.rt_security_collector %}
+
+  # Host collector of the vulnerability scanning: once a day it uploads a record of the host and
+  # the SBOMs of its running images. It uses the host's login on the monitoring gateway,
+  # LOKI_USER and LOKI_PASSWORD, and stays idle without one.
+  # https://github.com/reef-technologies/rt-security/tree/master/collector
+  rt-security-collector:
+    image: ghcr.io/reef-technologies/rt-security-collector:1.1.0
+    init: true
+    restart: unless-stopped
+    environment:
+      - GATEWAY_URL={{ cookiecutter.rt_security_gateway_url }}
+      - GATEWAY_USER=$${LOKI_USER:-}
+      - GATEWAY_PASSWORD=$${LOKI_PASSWORD:-}
+    volumes:
+      # The Docker socket, to list the running containers and read their images.
+      - /var/run/docker.sock:/var/run/docker.sock
+      # What Syft catalogs: the package database and the OS release.
+      - /var/lib/dpkg:/hostpkg/var/lib/dpkg:ro
+      - /etc/os-release:/hostpkg/etc/os-release:ro
+      - /usr/lib/os-release:/hostpkg/usr/lib/os-release:ro
+      # What the host record reads: pending updates, automatic updates, reboot, AWS CLI.
+      - /etc/apt:/host/etc/apt:ro
+      - /var/lib/apt:/host/var/lib/apt:ro
+      - /etc/systemd/system:/host/etc/systemd/system:ro
+      - /var/log:/host/var/log:ro
+      - /run:/host/run:ro
+      - /usr/local:/host/usr/local:ro
+      # Which image SBOMs were uploaded in the last 7 days.
+      - rt-security-collector:/var/lib/rt-security-collector
+    mem_limit: 1536m
+    cpus: 1
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: ${region}
+        awslogs-group: /aws/ec2/${name}-${env}
+        tag: '$${INSTANCE_ID_SUBST}-rt-security-collector'
+        awslogs-create-group: "true"
+  {% endif %}
 
 volumes:
   backend-static:
@@ -229,3 +264,6 @@ volumes:
   {% if cookiecutter.observability %}
   alloy-data:
   {% endif %}
+{% if cookiecutter.rt_security_collector %}
+  rt-security-collector:
+{% endif %}

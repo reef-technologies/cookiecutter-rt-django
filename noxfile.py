@@ -314,9 +314,9 @@ def test_node_exporter_compose(session, cruft_config_name):
     with crufted_project(session, get_cruft_config(cruft_config_name, deployment_type="aws")) as project_path:
         # AWS projects also contain the direct deployment's compose file
         direct = yaml.safe_load((project_path / "envs/prod/docker-compose.yml").read_text())
-        # the AWS file is a Terraform template; undo its escaping and the "###" that cloud-init strips on the host
+        # the AWS file is a Terraform template; undo its escaping
         aws_template = (project_path / "devops/tf/main/files/docker-compose.yml").read_text()
-        aws = yaml.safe_load(aws_template.replace("$${", "${").replace("###", ""))
+        aws = yaml.safe_load(aws_template.replace("$${", "${"))
 
     direct_service = direct["services"]["node-exporter"]
     aws_service = aws["services"]["node-exporter"]
@@ -333,40 +333,31 @@ def test_rt_security_collector(session, enabled):
     """Check that both deployments get the same host collector, and only when it is asked for."""
     import yaml
 
+    name = "rt-security-collector"
     config = get_cruft_config(deployment_type="aws", rt_security_collector=enabled)
     with crufted_project(session, config) as project_path:
-        tf = project_path / "devops/tf/main"
         direct = yaml.safe_load((project_path / "envs/prod/docker-compose.yml").read_text())
-        aws = yaml.safe_load((tf / "files/docker-compose.yml").read_text().replace("$${", "${").replace("###", ""))
-        fragment_path = tf / "files/rt-security-collector.yml"
-        fragment = yaml.safe_load(fragment_path.read_text().replace("$${", "${")) if fragment_path.exists() else None
-        role_policy_exists = (tf / "modules/backend/rt-security.tf").exists()
-        hop_limit_set = "http_put_response_hop_limit = 2" in (tf / "modules/backend/ec2-autoscale.tf").read_text()
+        aws_template = (project_path / "devops/tf/main/files/docker-compose.yml").read_text()
+        aws = yaml.safe_load(aws_template.replace("$${", "${"))
 
     found = {
-        "direct service": "rt-security-collector" in direct["services"],
-        "direct volume": "rt-security-collector" in direct["volumes"],
-        "aws compose include": "include" in aws,
-        "aws compose file": fragment is not None,
-        "aws role policy": role_policy_exists,
-        "aws metadata hop limit": hop_limit_set,
+        f"{deployment} {section}": name in compose[section]
+        for deployment, compose in (("direct", direct), ("aws", aws))
+        for section in ("services", "volumes")
     }
     if set(found.values()) != {enabled}:
         session.error(f"rt_security_collector={enabled}, but the project has: {found}")
     if not enabled:
         return
 
-    if aws["include"] != [fragment_path.name] or list(fragment["volumes"]) != ["rt-security-collector"]:
-        session.error(f"the AWS compose file includes {aws['include']}, the collector's file has {fragment['volumes']}")
-    # the deployments differ only in where the settings come from and where the logs go
+    # the deployments differ only in where the logs go
     direct_service, aws_service = (
-        {key: value for key, value in service.items() if key not in {"environment", "logging"}}
-        for service in (direct["services"]["rt-security-collector"], fragment["services"]["rt-security-collector"])
+        {key: value for key, value in compose["services"][name].items() if key != "logging"}
+        for compose in (direct, aws)
     )
     if direct_service != aws_service:
         session.error(
-            "rt-security-collector differs between envs/prod/docker-compose.yml and "
-            f"devops/tf/main/files/{fragment_path.name}:\n"
+            f"{name} differs between envs/prod/docker-compose.yml and devops/tf/main/files/docker-compose.yml:\n"
             f"direct: {json.dumps(direct_service, indent=2)}\naws: {json.dumps(aws_service, indent=2)}"
         )
 

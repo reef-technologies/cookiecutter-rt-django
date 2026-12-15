@@ -5,8 +5,9 @@ SECRET_KEY=${secret_key}
 
 POSTGRES_DB=${database_name}
 POSTGRES_USER=${database_user}
-POSTGRES_PASSWORD=${database_password}
-DATABASE_URL=${database_connection_string}
+# Single-quoted: the generated password may contain "$", which Compose would otherwise read as a variable.
+POSTGRES_PASSWORD='${database_password}'
+DATABASE_URL='${database_connection_string}'
 
 NGINX_HOST=localhost
 
@@ -45,6 +46,13 @@ TEMPO_PASSWORD=
 
 OTEL_SERVICE_NAMESPACE={{cookiecutter.repostory_name}}
 OTEL_DEPLOYMENT_ENVIRONMENT=${deployment_environment}
+{% endif %}
+{% if cookiecutter.rt_security_collector and not cookiecutter.observability %}
+
+# The host's login on the monitoring gateway, for the rt-security collector, which stays idle without it. It is
+# generated with add_loki_target.sh of prometheus-grafana-monitoring on the monitoring server.
+LOKI_USER=
+LOKI_PASSWORD=
 {% endif %}
 
 MEDIA_ROOT=/var/media
