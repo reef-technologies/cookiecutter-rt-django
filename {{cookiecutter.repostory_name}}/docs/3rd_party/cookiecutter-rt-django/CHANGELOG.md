@@ -12,6 +12,7 @@ Currently, `cookiecutter-rt-django` has no explicit versioning amd we purely rel
 
 ## [Unreleased]
 
+* The application image and the backups image carry the label `org.opencontainers.image.revision` with the commit they were built from (`GIT_SHA`). AWS builds in GitHub Actions also label them with `org.opencontainers.image.source`, the repository's URL. A scan of the running images uses them to tell a fix that is merged but not deployed from a missing one. The backups image declares `GIT_SHA` after its last `RUN`, so a new commit does not rebuild its layers. **Existing projects updating with `cruft update`** get the labels with their next deploy.
 * A new AWS deployment starts again. It failed at four points:
   * RDS no longer offers PostgreSQL 16.8. The database now names only the major version, `16`: RDS starts on its default minor version and upgrades minor versions itself. Terraform no longer compares the version of an existing database with the configuration, so existing RDS instances stay as they are.
   * The `backups` service had a build context that the instances do not have, so `docker compose up` started nothing. `devops/scripts/build-backend.sh` now builds the backups image and pushes it to the application's ECR repository as `backups-<commit>`; `deploy-backend.sh` pushes `backups-latest`, which the compose file runs.
