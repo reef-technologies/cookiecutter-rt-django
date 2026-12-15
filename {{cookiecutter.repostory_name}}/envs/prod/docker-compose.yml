@@ -365,7 +365,7 @@ services:
   # LOKI_USER and LOKI_PASSWORD, and stays idle without one.
   # https://github.com/reef-technologies/rt-security/tree/master/collector
   rt-security-collector:
-    image: ghcr.io/reef-technologies/rt-security-collector:1.1.0@sha256:6c07b704c17339328355f4b02a48fcf4fba323c46393051f362fdc5824459ab4
+    image: ghcr.io/reef-technologies/rt-security-collector:1.1.1@sha256:464b1624bc765dc4000d88668f69513747cbe91300a79f39f329c0d40c414ea8
     init: true
     restart: unless-stopped
     environment:
