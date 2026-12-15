@@ -12,6 +12,7 @@ Currently, `cookiecutter-rt-django` has no explicit versioning amd we purely rel
 
 ## [Unreleased]
 
+* `DJANGO_STRUCTLOG_TRUST_UPSTREAM_REQUEST_ID = True` is set, so Django request logs keep the `request_id` from nginx's `X-Request-ID` after an upgrade to django-structlog 11, which ignores that header unless the setting is on. With django-structlog 10 it changes nothing.
 * Direct deployment setup works without UFW. On hosts that use UFW with monitoring, the README shows how to allow node-exporter traffic from the actual Compose subnet. For existing hosts, replace the old `172.16.0.0/16` rule if you use UFW to allow metrics traffic.
 * The backups image builds again: it takes `sentry-cli` from `getsentry/sentry-cli:3.8.2` instead of `:latest`. Since 2026-12-04 `:latest` is the 4.x CLI, a different tool whose image has no `/bin/sentry-cli`, so the image failed to build. **Existing projects** that cannot update right away can apply the same one-line change in `backups/Dockerfile`.
 * Direct deployment runs one deployment at a time: a push or a manual `./deploy.sh` started while another deployment runs is refused before it changes the checkout. The push hook writes the deployment's output to `deploy.log` in the server's bare repository and copies it to the push output, so an interrupted `git push` no longer stops the deployment halfway. **Existing projects updating with `cruft update`:** reinstall the hook as described in the README's "Enable deployment on push" step.
