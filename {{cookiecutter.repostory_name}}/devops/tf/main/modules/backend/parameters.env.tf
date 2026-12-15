@@ -17,7 +17,8 @@ resource "aws_ssm_parameter" "envrc" {
 resource "aws_ssm_parameter" "env" {
   name = "/application/${var.name}/${var.env}/.env"
   type = "SecureString"
-  value = templatefile("../../files/env", {
+  # Without the comments, which took more than half of the 4 KB that a Standard parameter holds.
+  value = replace(templatefile("../../files/env", {
     name                   = var.name
     env                    = var.env
     deployment_environment = var.env == "prod" ? "production" : var.env
@@ -28,5 +29,5 @@ resource "aws_ssm_parameter" "env" {
     database_user              = var.database.user
     database_password          = var.database.password
     database_connection_string = var.database.connection_string
-  })
+  }), "/(?m)^#.*\n/", "")
 }
