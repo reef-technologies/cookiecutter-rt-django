@@ -39,6 +39,16 @@ resource "aws_launch_template" "self" {
   vpc_security_group_ids = [
     aws_security_group.internal.id
   ]
+
+  # An instance reads these files while it starts.
+  depends_on = [
+    aws_iam_role_policy.files,
+    aws_s3_object.compose,
+    aws_s3_object.nginx,
+{% if cookiecutter.observability %}
+    aws_s3_object.alloy_config,
+{% endif %}
+  ]
 }
 
 resource "aws_autoscaling_group" "self" {

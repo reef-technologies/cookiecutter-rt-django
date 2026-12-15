@@ -39,6 +39,7 @@ DOCKER_BUILDKIT=1 docker build \
   --progress plain \
   --platform linux/amd64 \
   -t "${APP_NAME}-backups" \
+  --build-arg GIT_SHA="$GIT_SHA" \
   --label build_date_utc="$DATE_UTC" \
   --label build_timestamp_utc="$TIMESTAMP_UTC" \
   --label git_commit_hash="$GIT_SHA" \
