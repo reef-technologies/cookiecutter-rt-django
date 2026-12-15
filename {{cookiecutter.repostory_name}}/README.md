@@ -40,10 +40,10 @@ The server advances `master` only when deployment succeeds; a deployment failure
 
 ## Prerequisites
 
-- An Ubuntu server with Git and `ufw` installed. `bin/prepare-os.sh` installs Docker, the Compose plugin and other host dependencies.
+- An Ubuntu server with Git installed. `bin/prepare-os.sh` installs Docker, the Compose plugin and other host dependencies. UFW is optional.
 - SSH access from your computer as `root`. Replace `<server>` below with the server's hostname or IP address. Install your computer's public SSH key in `/root/.ssh/authorized_keys` on the server, and verify that `ssh root@<server>` works.
 - A committed application version in your local repository. Git pushes send committed files only.
-- A hostname and TLS certificates; see [TLS certificates](#tls-certificates) for public and internal deployments. Allow inbound TCP ports 80 and 443 through the host and provider firewalls for a public deployment.
+- A hostname and TLS certificates. For public deployments, allow inbound TCP ports 80 and 443 at the provider firewall. Docker-published ports can bypass ordinary UFW rules. See [TLS certificates](#tls-certificates) and [Docker's firewall documentation](https://docs.docker.com/engine/network/packet-filtering-firewalls/#docker-and-ufw).
 {% if cookiecutter.monitoring %}
 - A monitoring certificate, key and CA certificate for this project, generated as described in [nginx/monitoring_certs/README.md](nginx/monitoring_certs/README.md). nginx does not start without them.
 {% endif %}
@@ -114,6 +114,27 @@ docker compose ps
 Check that the application is reachable over HTTPS before enabling deployment on push.
 `deploy.sh` builds the application, pulls service images, backs up the database, stops the app and Celery services for migrations, and starts the services again. Deployments include a period of downtime.
 It fails if the database does not become ready, a migration fails, a service does not pass its health check within 5 minutes, or the app does not answer over HTTPS through nginx. Services stay as they were left at that step: a failed migration leaves the app stopped.
+
+{% if cookiecutter.monitoring %}
+### Firewall access for host metrics
+
+nginx fetches metrics from node-exporter on the host over TCP port 9100. Keep inbound TCP 9100 closed at the provider firewall and allow TCP 10443 from your monitoring clients.
+
+If you use UFW with a default deny policy for incoming traffic, allow TCP 9100 from nginx's Compose network. After the first deployment, find the network name and its IPv4 subnet:
+
+```sh
+docker inspect --format '{% raw %}{{json .NetworkSettings.Networks}}{% endraw %}' "$(docker compose ps -q nginx)"
+docker network inspect --format '{% raw %}{{json .IPAM.Config}}{% endraw %}' PROJECT_default
+```
+
+Replace `PROJECT_default` with the network name from the first command and `NGINX_SUBNET` with the IPv4 CIDR from the second:
+
+```sh
+ufw allow in proto tcp from NGINX_SUBNET to any port 9100
+```
+
+Recheck the subnet if you recreate the Compose network.
+{% endif %}
 
 ## 5. Enable deployment on push
 

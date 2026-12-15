@@ -491,6 +491,10 @@ def _exclude_pidbox_notifications(record: logging.LogRecord) -> bool:
 
 LOG_LEVEL = env.str("LOG_LEVEL", default="DEBUG" if ENV == "backend-dev" else "INFO").strip().upper()
 
+# nginx always sets X-Request-ID, so use it to give Django request logs the same request_id as nginx access logs.
+# django-structlog 10 uses the header without this setting; it is needed from django-structlog 11 on.
+DJANGO_STRUCTLOG_TRUST_UPSTREAM_REQUEST_ID = True
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
