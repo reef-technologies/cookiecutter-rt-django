@@ -10,7 +10,7 @@
     "log_aggregator_url": "https://loki.reef.pl",
     "traces_aggregator_url": "https://tempo.reef.pl",
     "rt_security_collector": true,
-    "rt_security_gateway_url": "{{ 'https://loki.reef.pl/rt-security/upload-url' if cookiecutter.rt_security_collector else '' }}",
+    "rt_security_gateway_url": "{{ cookiecutter.log_aggregator_url.rstrip('/') ~ '/rt-security/upload-url' if cookiecutter.rt_security_collector else '' }}",
     "postgres_user": "postgres",
     "use_valkey": true,
     "use_rest_framework": false,
