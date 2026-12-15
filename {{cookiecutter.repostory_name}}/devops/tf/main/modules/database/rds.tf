@@ -86,9 +86,8 @@ resource "aws_db_instance" "self" {
   # moves to newer ones itself, so a minor version that RDS retires cannot break a new deploy.
   auto_minor_version_upgrade = true
 
-  # A change here would make Terraform read the data sources of the backend module, which depends on
-  # this one, only during the apply. It then replaces the API's DNS record, and the API is gone until
-  # the database is modified. Remove this for an upgrade to a new major version.
+  # A database that exists runs some minor version. Terraform must not ask RDS to change it to "16".
+  # Remove this for an upgrade to a new major version.
   lifecycle {
     ignore_changes = [engine_version]
   }
