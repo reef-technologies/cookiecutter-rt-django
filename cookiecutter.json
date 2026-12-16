@@ -9,6 +9,8 @@
     "observability": true,
     "log_aggregator_url": "https://loki.reef.pl",
     "traces_aggregator_url": "https://tempo.reef.pl",
+    "rt_security_collector": true,
+    "rt_security_gateway_url": "{{ cookiecutter.log_aggregator_url.rstrip('/') ~ '/rt-security/upload-url' if cookiecutter.rt_security_collector else '' }}",
     "postgres_user": "postgres",
     "use_valkey": true,
     "use_rest_framework": false,
@@ -37,6 +39,10 @@
     "ci_use_linter": true,
     "ci_use_typechecker": true,
     "ci_use_spellchecker": true,
+    "__prompts__": {
+      "rt_security_collector": "Add the rt-security collector (daily SBOMs of the host and its images for vulnerability scanning)?",
+      "rt_security_gateway_url": "Gateway that gives the collector its upload URLs, for the host's Loki login (empty without the collector)"
+    },
     "_copy_without_render": [
       ".github/workflows/cruft-updates.yml",
       "bin/check-template-update.sh"
