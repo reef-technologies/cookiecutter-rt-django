@@ -356,7 +356,7 @@ uvx cadm exec prometheus -- "cd /home/ubuntu/apps/prometheus-grafana-monitoring/
 ```
 Then put the output in `.env` file's `LOKI_USER` and `LOKI_PASSWORD` fields.
 {% if cookiecutter.rt_security_collector %}
-Give every server a login of its own, for example with the server's role in `<SERVER_GROUP>`. The rt-security collector uploads under the login's name, so two servers with one login look like one host to the vulnerability scan, which then fails for both.
+The rt-security collector uploads with this login. The servers of one group and environment can share it: the vulnerability scan tells them apart. Give staging a login of its own, or its findings are filed under production.
 {% endif %}
 
 **Tempo uses the same credentials.** The `.htpasswd` file on the monitoring server is [shared between Loki, Mimir and Tempo](https://github.com/reef-technologies/prometheus-grafana-monitoring?tab=readme-ov-file#adding-monitored-targets-multi-tenancy-way), so set `TEMPO_USER` and `TEMPO_PASSWORD` in `.env` to the same values as `LOKI_USER` / `LOKI_PASSWORD`.
