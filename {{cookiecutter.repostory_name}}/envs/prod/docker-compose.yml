@@ -290,7 +290,7 @@ services:
       <<: *logging
 
   cadvisor:
-    image: ghcr.io/google/cadvisor:v0.60.5
+    image: ghcr.io/google/cadvisor:v0.61.1
     container_name: cadvisor
     privileged: false
     devices:
@@ -306,20 +306,20 @@ services:
       <<: *logging
 
   postgres-exporter:
-    image: prometheuscommunity/postgres-exporter:v0.20.1
+    image: prometheuscommunity/postgres-exporter:v0.21.1
     container_name: postgres-exporter
     restart: unless-stopped
     environment:
-      # Host and port come from the environment (.env defaults to the bundled db container).
-      # That container does not speak TLS; lib/pq defaults to sslmode=require.
-      # Hosted databases that require TLS need sslmode=require here instead.
-      - DATA_SOURCE_URI=${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}?sslmode=disable
       # Dedicated read-only role (pg_monitor) when POSTGRES_EXPORTER_USER/PASSWORD are
       # set (created by db/init/01-monitoring.sh on a fresh database, by hand otherwise);
       # falls back to the application user so monitoring works without any role setup.
       - DATA_SOURCE_USER=${POSTGRES_EXPORTER_USER:-${POSTGRES_USER}}
       - DATA_SOURCE_PASS=${POSTGRES_EXPORTER_PASSWORD:-${POSTGRES_PASSWORD}}
     command:
+      # Host and port come from the environment (.env defaults to the bundled db container).
+      # That container does not speak TLS; lib/pq defaults to sslmode=require.
+      # Hosted databases that require TLS need sslmode=require here instead.
+      - '--datasource.uri=${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}?sslmode=disable'
       # per-query calls / time / rows from pg_stat_statements
       - '--collector.stat_statements'
       # statements exported, top by total execution time; raise for busier workloads
@@ -333,7 +333,7 @@ services:
 
   {% if cookiecutter.observability %}
   alloy:
-    image: grafana/alloy:v1.21.1
+    image: grafana/alloy:v1.22.1
     restart: unless-stopped
     environment:
       - LOKI_URL=${LOKI_URL}
