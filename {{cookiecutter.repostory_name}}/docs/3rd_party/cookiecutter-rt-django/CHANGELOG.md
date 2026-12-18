@@ -12,6 +12,7 @@ Currently, `cookiecutter-rt-django` has no explicit versioning amd we purely rel
 
 ## [Unreleased]
 
+* The development `.env` sets `DATABASE_CONN_MAX_AGE=0`. `runserver` handles each request in a new thread, so connections kept open are never reused and piled up until PostgreSQL answered `too many clients already`. Production is unchanged. **Existing projects updating with `cruft update`:** add the line to your own development `.env`. Projects with `use_channels` are not affected.
 * `DJANGO_STRUCTLOG_TRUST_UPSTREAM_REQUEST_ID = True` is set, so Django request logs keep the `request_id` from nginx's `X-Request-ID` after an upgrade to django-structlog 11, which ignores that header unless the setting is on. With django-structlog 10 it changes nothing.
 * Direct deployment setup works without UFW. On hosts that use UFW with monitoring, the README shows how to allow node-exporter traffic from the actual Compose subnet. For existing hosts, replace the old `172.16.0.0/16` rule if you use UFW to allow metrics traffic.
 * The backups image builds again: it takes `sentry-cli` from `getsentry/sentry-cli:3.8.2` instead of `:latest`. Since 2026-12-04 `:latest` is the 4.x CLI, a different tool whose image has no `/bin/sentry-cli`, so the image failed to build. **Existing projects** that cannot update right away can apply the same one-line change in `backups/Dockerfile`.
