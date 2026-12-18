@@ -1,0 +1,30 @@
+name: Security of images
+
+# The advisory security check of rt-security on the images that production runs: those built from
+# app/ and backups/, and those that docker-compose.yml pulls. It finds what the check of the
+# lockfiles cannot see: packages of the base images, programs that a Dockerfile downloads, and the
+# images of others. It informs and blocks nothing; exceptions are OpenVEX statements in .vex/.
+# See https://github.com/reef-technologies/rt-security#images.
+#
+# Before a deployment, start it by hand on the branch that is about to be deployed.
+on:
+  pull_request:
+    paths:
+      - "**/Dockerfile"
+      - "envs/prod/docker-compose.yml"
+      - ".vex/**"
+      - ".github/workflows/security-images.yml"
+  schedule:
+    # Base images get rebuilt under the same tag, so the images change without a commit.
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  images:
+    uses: reef-technologies/rt-security/.github/workflows/advisory.yml@v1
+    with:
+      compose-file: docker-compose.yml
+      setup: ./setup-prod.sh

@@ -50,6 +50,8 @@
 
 - Advisory security check ([rt-security](https://github.com/reef-technologies/rt-security#advisory-check)) on pull requests:
   known vulnerabilities in the lockfiles and secrets in new commits
+- The same check on the production images, built and pulled: when a Dockerfile or the Compose file changes,
+  weekly, and by hand before a deployment
 - [CORS headers](https://en.wikipedia.org/wiki/Cross-origin_resource_sharing) preconfigured
 - [CSP](https://en.wikipedia.org/wiki/Content_Security_Policy) integrated
 - [BREACH attack](https://en.wikipedia.org/wiki/BREACH) mitigation
