@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.contrib.admin.sites import site
+from django.contrib.auth.decorators import login_not_required
 from django.http import HttpResponse, HttpResponseRedirect
 from django.urls import include, path{% if cookiecutter.use_rest_framework %}, re_path{% endif %}
 
@@ -22,10 +23,10 @@ from .{{cookiecutter.django_default_app_name}}.metrics import metrics_view
 from .{{cookiecutter.django_default_app_name}}.security_txt import security_txt
 
 urlpatterns = [
-    path("alive/", lambda _: HttpResponse(b"ok")),
+    path("alive/", login_not_required(lambda _: HttpResponse(b"ok"))),
     path(".well-known/security.txt", security_txt),
     {% if cookiecutter.use_allauth %}
-    path("admin/login/", lambda _: HttpResponseRedirect(settings.LOGIN_URL)),
+    path("admin/login/", login_not_required(lambda _: HttpResponseRedirect(settings.LOGIN_URL))),
     {% endif %}
     path("admin/", site.urls),
     {% if cookiecutter.use_rest_framework %}
