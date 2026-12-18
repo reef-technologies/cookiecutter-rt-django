@@ -71,7 +71,7 @@ resource "aws_db_instance" "self" {
   max_allocated_storage  = 20
   storage_encrypted      = true
   engine                 = "postgres"
-  engine_version         = "16.8"
+  engine_version         = "16"
   instance_class         = var.instance_type
   username               = "master"
   db_name                = "backend"
@@ -81,6 +81,16 @@ resource "aws_db_instance" "self" {
   db_subnet_group_name   = aws_db_subnet_group.self.name
   vpc_security_group_ids = [aws_security_group.db.id]
   parameter_group_name   = aws_db_parameter_group.postgres_params.name
+
+  # engine_version names only the major version. RDS starts on its default minor version and
+  # moves to newer ones itself, so a minor version that RDS retires cannot break a new deploy.
+  auto_minor_version_upgrade = true
+
+  # A database that exists runs some minor version. Terraform must not ask RDS to change it to "16".
+  # Remove this for an upgrade to a new major version.
+  lifecycle {
+    ignore_changes = [engine_version]
+  }
 
   tags = {
     Project = var.name

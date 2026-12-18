@@ -1,9 +1,10 @@
 locals {
   name_env    = "${var.name}-${var.env}"
   cloudinit   = templatefile("../../files/cloud-init.yml", {
-    name      = var.name
-    env       = var.env
-    region    = var.region
+    name         = var.name
+    env          = var.env
+    region       = var.region
+    files_bucket = aws_s3_bucket.files.id
   })
 }
 
@@ -37,6 +38,19 @@ resource "aws_launch_template" "self" {
 
   vpc_security_group_ids = [
     aws_security_group.internal.id
+  ]
+
+  # An instance reads these files and parameters while it starts. .env waits for the database.
+  depends_on = [
+    aws_ssm_parameter.env,
+    aws_ssm_parameter.envrc,
+    aws_ssm_parameter.certs,
+    aws_iam_role_policy.files,
+    aws_s3_object.compose,
+    aws_s3_object.nginx,
+{% if cookiecutter.observability %}
+    aws_s3_object.alloy_config,
+{% endif %}
   ]
 }
 
