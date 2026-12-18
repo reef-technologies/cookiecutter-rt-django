@@ -12,6 +12,7 @@ Currently, `cookiecutter-rt-django` has no explicit versioning amd we purely rel
 
 ## [Unreleased]
 
+* The weekly "Update repository with Cruft" workflow opens its pull request again when an update changes files in `.github/workflows`. GitHub refuses to push such changes with the workflow's own token, so since the template changed `ci.yml` on 2026-11-30 the job failed and projects received no updates at all. The changes are now in the pull request as `.github/cruft-workflows.patch`, with instructions to apply it. **Existing projects** still run their old copy of the workflow, so they need one `cruft update` by hand to receive this fix.
 * `DJANGO_STRUCTLOG_TRUST_UPSTREAM_REQUEST_ID = True` is set, so Django request logs keep the `request_id` from nginx's `X-Request-ID` after an upgrade to django-structlog 11, which ignores that header unless the setting is on. With django-structlog 10 it changes nothing.
 * Direct deployment setup works without UFW. On hosts that use UFW with monitoring, the README shows how to allow node-exporter traffic from the actual Compose subnet. For existing hosts, replace the old `172.16.0.0/16` rule if you use UFW to allow metrics traffic.
 * The backups image builds again: it takes `sentry-cli` from `getsentry/sentry-cli:3.8.2` instead of `:latest`. Since 2026-12-04 `:latest` is the 4.x CLI, a different tool whose image has no `/bin/sentry-cli`, so the image failed to build. **Existing projects** that cannot update right away can apply the same one-line change in `backups/Dockerfile`.

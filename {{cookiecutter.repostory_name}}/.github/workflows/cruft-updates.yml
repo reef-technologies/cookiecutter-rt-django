@@ -61,6 +61,24 @@ jobs:
             echo "has_rej_files=0" >> "$GITHUB_OUTPUT"
           fi
 
+      # GitHub refuses a push that changes .github/workflows with this job's token, and no permission
+      # in this file allows it. The changes go into the pull request as a patch to apply by hand, as
+      # otherwise one such change in the template would stop every update.
+      - name: Set aside changes of workflow files
+        if: steps.check.outputs.has_changes == '1'
+        id: workflows
+        run: |
+          patch=.github/cruft-workflows.patch
+          git add --all --force .github/workflows
+          git diff --cached --binary -- .github/workflows > "$patch"
+          git restore --source=HEAD --staged --worktree .github/workflows
+          if [ -s "$patch" ]; then
+            echo "has_patch=1" >> "$GITHUB_OUTPUT"
+          else
+            rm "$patch"
+            echo "has_patch=0" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Create pull request
         if: steps.check.outputs.has_changes == '1'
         id: create_pr
@@ -77,6 +95,8 @@ jobs:
 
             ${{ steps.check_rej.outputs.has_rej_files == '1' && 'IMPORTANT: One or more `.rej` files have been detected, which means that some changes could not be applied automatically. Please RESOLVE them manually' || 'No conflicts detected' }}
 
+            ${{ steps.workflows.outputs.has_patch == '1' && 'IMPORTANT: The update also changes files in `.github/workflows`, which this job may not push. Before merging, check out this branch, run `git apply .github/cruft-workflows.patch && git rm -f .github/cruft-workflows.patch`, resolve any `.rej` files, then commit and push. Merging without this step loses these changes: the next update does not bring them again.' || '' }}
+
       - name: Post to a Slack channel
         if: steps.create_pr.outputs.pull-request-number && env.SLACK_BOT_TOKEN
         uses: slackapi/slack-github-action@485a9d42d3a73031f12ec201c457e2162c45d02d  # v2.0.0
@@ -88,4 +108,4 @@ jobs:
             text: |
               <!here> cruft updates for `${{ github.repository }}`:
               ${{ steps.create_pr.outputs.pull-request-url }}
-              ${{ steps.check_rej.outputs.has_rej_files == '1' && 'IMPORTANT: `.rej` files detected, conflicts need to be resolved' || 'Can be merged safely' }}
+              ${{ steps.check_rej.outputs.has_rej_files == '1' && 'IMPORTANT: `.rej` files detected, conflicts need to be resolved' || steps.workflows.outputs.has_patch == '1' && 'IMPORTANT: changes of workflow files have to be applied by hand, see the description' || 'Can be merged safely' }}
