@@ -25,13 +25,28 @@ else
     READ_DUMP=(cat -- "$1")
 fi
 
-# psql --single-transaction commits at EOF even when the download or pg_restore failed.
-# Send COMMIT only after the whole pipeline succeeds. On failure, closing the connection
-# rolls back the open transaction. ON_ERROR_STOP also stops on the first SQL error.
+# pg_restore --single-transaction suppresses the COMMIT it otherwise emits after large
+# objects. Its only COMMIT now precedes a short comment and \unrestrict in pg_restore 17.
+# Hold back the last 4 KiB instead of matching "COMMIT;" in SQL or COPY data.
+stream_except_footer() {
+    local footer_bytes=4096 head_pid
+    # Send the body straight to psql (fd 3) and only the tail to the command substitution.
+    exec 4> >(head -c "-$footer_bytes" >&3)
+    head_pid=$!
+    tee /dev/fd/4 | tail -c "$footer_bytes" || return
+    # Close the pipe to head and check that it sent the whole body before releasing the tail.
+    exec 4>&-
+    wait "$head_pid"
+}
+
+# On failure psql disconnects with the transaction open, so PostgreSQL rolls it back.
 {
-    echo 'BEGIN;'
-    "${READ_DUMP[@]}" | pg_restore --clean --if-exists -f - | "${DROP_UNKNOWN_SETTINGS[@]}" &&
-        echo 'COMMIT;'
-} | psql -X --quiet -v ON_ERROR_STOP=1 "$DATABASE_URL"
+    footer=$(
+        "${READ_DUMP[@]}" |
+            pg_restore --single-transaction --clean --if-exists -f - |
+            "${DROP_UNKNOWN_SETTINGS[@]}" |
+            stream_except_footer
+    ) && printf '%s\n' "$footer"
+} 3>&1 | psql -X --quiet -v ON_ERROR_STOP=1 "$DATABASE_URL"
 
 echo 'restore finished'
