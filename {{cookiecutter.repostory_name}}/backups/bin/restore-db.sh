@@ -19,34 +19,18 @@ else
     DROP_UNKNOWN_SETTINGS=(cat)
 fi
 
-if [[ "$1" == b2://* || "$1" == b2id://* ]]; then
-    READ_DUMP=(uv run b2 cat "$1")
-else
-    READ_DUMP=(cat -- "$1")
-fi
-
-# pg_restore --single-transaction suppresses the COMMIT it otherwise emits after large
-# objects. Its only COMMIT now precedes a short comment and \unrestrict in pg_restore 17.
-# Hold back the last 4 KiB instead of matching "COMMIT;" in SQL or COPY data.
-stream_except_footer() {
-    local footer_bytes=4096 head_pid
-    # Send the body straight to psql (fd 3) and only the tail to the command substitution.
-    exec 4> >(head -c "-$footer_bytes" >&3)
-    head_pid=$!
-    tee /dev/fd/4 | tail -c "$footer_bytes" || return
-    # Close the pipe to head and check that it sent the whole body before releasing the tail.
-    exec 4>&-
-    wait "$head_pid"
+restore() {
+    # Only pg_restore knows whether it reached the end of the archive successfully.
+    # Let it emit COMMIT so a truncated dump leaves the transaction open for rollback.
+    pg_restore --single-transaction --clean --if-exists -f - |
+        "${DROP_UNKNOWN_SETTINGS[@]}" |
+        psql -X --quiet -v ON_ERROR_STOP=1 "$DATABASE_URL"
 }
 
-# On failure psql disconnects with the transaction open, so PostgreSQL rolls it back.
-{
-    footer=$(
-        "${READ_DUMP[@]}" |
-            pg_restore --single-transaction --clean --if-exists -f - |
-            "${DROP_UNKNOWN_SETTINGS[@]}" |
-            stream_except_footer
-    ) && printf '%s\n' "$footer"
-} 3>&1 | psql -X --quiet -v ON_ERROR_STOP=1 "$DATABASE_URL"
+if [[ "$1" == b2://* || "$1" == b2id://* ]]; then
+    uv run b2 cat "$1" | restore
+else
+    restore < "$1"
+fi
 
 echo 'restore finished'

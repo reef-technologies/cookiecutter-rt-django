@@ -377,7 +377,7 @@ def test_check_template_update(session):
 
 @nox.session(python=False, tags=["crufted_project"])
 def test_restore_db(session):
-    """Check that a failed restore leaves the target database unchanged."""
+    """Check that truncated archives and SQL errors roll back the restore."""
     session.run(
         "docker",
         "run",
