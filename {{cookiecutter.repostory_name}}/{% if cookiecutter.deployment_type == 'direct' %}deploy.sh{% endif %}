@@ -20,7 +20,7 @@ LAST_BACKUP_AT=$(docker compose run --rm -T backups bash -o pipefail -c 'backups
 LAST_BACKUP_EPOCH=$(date -d "${LAST_BACKUP_AT:-1970-01-01 UTC}" +%s)
 AGE_SECONDS=$(( $(date +%s) - LAST_BACKUP_EPOCH ))
 if [ "$AGE_SECONDS" -gt "$DEPLOY_BACKUP_DEBOUNCE_SECONDS" ]; then
-    docker compose run --rm -T backups backups create
+    docker compose run --rm -T backups backups create --type pre-deploy
 fi
 
 # collect static files to external storage while old app is still running

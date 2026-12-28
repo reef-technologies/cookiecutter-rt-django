@@ -63,7 +63,7 @@
 ## Reliability
 
 - Cost-efficient & secure automatic database backups
-  - [B2](https://www.backblaze.com/b2/cloud-storage.html) cloud storage using a `writeFiles`-only key with and option to store them locally or send them over email
+  - Amazon S3 storage for backups
   - zstd compression for efficient storage & excellent speed for both backup and restore
 - Scripted and repeatable procedure for restoring the system from a backup
 - [Sentry](https://sentry.io) error tracking preconfigured

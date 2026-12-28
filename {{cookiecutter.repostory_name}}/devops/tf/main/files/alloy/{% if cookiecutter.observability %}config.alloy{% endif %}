@@ -207,7 +207,7 @@ otelcol.processor.tail_sampling "traces" {
 					values = [
 						"^/?(alive|metrics|business-metrics|favicon[.]ico)/?$",
 						"^/?(static|media)(/.*)?$",
-						"^/?(node-exporter-metrics|cadvisor-metrics|application-metrics|nginx-metrics|celery-metrics|backup-metrics)/?$",
+						"^/?(node-exporter-metrics|cadvisor-metrics|application-metrics|nginx-metrics|celery-metrics)/?$",
 					]
 					enabled_regex_matching = true
 					cache_max_size         = 256

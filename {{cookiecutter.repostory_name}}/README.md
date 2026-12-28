@@ -326,71 +326,42 @@ For more details see [README_AWS.md](README_AWS.md)
 <details>
 <summary>Backup setup and recovery</summary>
 
-The `backups` service provides the `backups` command.
+The [Reef backups project](https://github.com/reef-technologies/backups) provisions the S3 bucket. Set up credentials before deploying.
 
-## Local volume
+```dotenv
+BACKUP_S3_BUCKET=
+BACKUP_AWS_DEFAULT_REGION=
+BACKUP_AWS_ACCESS_KEY_ID=
+BACKUP_AWS_SECRET_ACCESS_KEY=
+SENTRY_DSN=
+```
 
-The [cron schedule](backups/cron.d/backup) creates a database dump daily at 03:00 and rotates local dumps at 05:00. Local dumps are stored in the `backups` volume, mounted at `/var/backups`.
+Three independent cron jobs run in container time. Each job creates its own dump, even when schedules fall on the same date.
 
-### Backups rotation
-Set `BACKUP_LOCAL_ROTATE_KEEP_LAST` in `.env` to the number of local dumps to retain. To run rotation manually, use `docker compose run --rm backups backups rotate`.
+| Schedule | S3 prefix | Retention |
+| --- | --- | --- |
+| Daily at 03:00 | `db/daily/` | 7 days |
+| Mondays at 04:00 | `db/weekly/` | 30 days |
+| First of each month at 05:00 | `db/monthly/` | 365 days |
 
-### Manual backups
+Manual runs default to `db/manual/`. The direct deploy script uses `backups create --type pre-deploy` for `db/pre-deploy/`. The current bucket rules retain both indefinitely.
+
+Creation streams the compressed dump to S3. Restore streams it directly into `pg_restore`.
 
 ```sh
 docker compose run --rm backups backups create
-```
-
-The command saves the dump to the local volume and uploads a copy to Backblaze B2 when `BACKUP_B2_BUCKET` is configured.
-
-## B2 cloud storage
-
-> In these examples we assume that backups will be stored inside `folder`. If you want to store backups in the root folder, just use empty string instead of `folder`.
-
-First, create a Backblaze B2 account and a bucket for backups (with [lifecycle rules](https://www.backblaze.com/docs/cloud-storage-configure-and-manage-lifecycle-rules)):
-
-```sh
-b2 bucket create --lifecycle-rule '{"daysFromHidingToDeleting": 30, "daysFromUploadingToHiding": 30, "fileNamePrefix": "folder/"}' "{{cookiecutter.repostory_name}}-backups" allPrivate
-```
-
-> If you want to add backups to already existing bucket, use `b2 bucket update` command and don't forget to list all previous lifecycle rules as well as adding the new one.
-
-Create an application key with restricted access to a single bucket:
-
-```sh
-b2 key create --bucket "{{cookiecutter.repostory_name}}-backups" --namePrefix "folder/" "{{cookiecutter.repostory_name}}-backups-key" listBuckets,listFiles,readFiles,writeFiles
-```
-
-Fill in `.env` file:
-- `BACKUP_B2_BUCKET={{cookiecutter.repostory_name}}-backups`
-- `BACKUP_B2_FOLDER=folder`
-- `BACKUP_B2_APPLICATION_KEY_ID=0012345abcdefgh0000000000`
-- `BACKUP_B2_APPLICATION_KEY=A001bcdefgHIJKLMNOPQRSTUxx11x22`
-
-## List all available backups
-
-```sh
 docker compose run --rm backups backups list
 docker compose run --rm backups backups list --format table
 ```
 
-The default JSON output lists local and configured B2 dumps, newest first. Each object contains `location` (a local path or B2 object name), `created_at` (a UTC timestamp), and `size_bytes`.
-
 ## Restore a database after a failure
 
-1. Follow the instructions above to set up a new production environment.
-2. Restore from a local dump, a B2 object name (including the configured folder, if any), or a B2 file ID.
+Check the target database in `DATABASE_URL`. Restore replaces existing database objects. Use the S3 URL from the listing or mount a local dump read-only and pass its path inside the container.
+
 ```sh
-docker compose run --rm -T backups backups restore /var/backups/{backup-name}.dump.zstd
-
-docker compose run --rm -T backups backups restore b2://{bucket-name}/{object-name}
-docker compose run --rm -T backups backups restore b2id://{file-id}
+docker compose run --rm -T backups backups restore s3://BUCKET/db/daily/db_2026-12-27_030000.Fc.dump.zstd
+docker compose run --rm -T -v "$PWD/backup.dump:/tmp/backup.dump:ro" backups backups restore /tmp/backup.dump
 ```
-3. Check that the application works and that `.env` has the required settings.
-
-## Monitoring
-
-The service runs `backups serve-metrics` to expose [Prometheus metrics](backups/src/backups/metrics.py) on port 8000.
 
 </details>
 

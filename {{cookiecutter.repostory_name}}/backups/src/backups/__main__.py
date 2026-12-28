@@ -1,192 +1,161 @@
 import json
+import os
 import subprocess
-import sys
-from dataclasses import asdict
-from datetime import datetime
-from pathlib import Path
-from time import sleep
+from collections.abc import Callable
+from contextlib import closing
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
+from functools import cache, wraps
+from shutil import copyfileobj
+from typing import Literal
 
+import boto3
 import click
-import structlog
-from prometheus_client import start_http_server
+import sentry_sdk
+from boto3.resources.base import ServiceResource
+from botocore.exceptions import BotoCoreError, ClientError
 from tabulate import tabulate
 
-from .managers import B2BackupManager, LocalBackupManager
-from .metrics import update_metrics
-from .settings import (
-    B2_APPLICATION_KEY,
-    B2_APPLICATION_KEY_ID,
-    B2_BUCKET,
-    DATABASE_URL,
-    LOCAL_BACKUP_PATH,
-    LOCAL_ROTATE_KEEP_LAST,
-)
+DB_BACKUPS_FOLDER = "db"
+MANUAL = "manual"
+BACKUP_TYPES = ("daily", "weekly", "monthly", MANUAL, "pre-deploy")
+BACKUP_FOLDERS = tuple(f"{DB_BACKUPS_FOLDER}/{kind}" for kind in BACKUP_TYPES)
+DUMP_SUFFIX = ".Fc.dump.zstd"
+DUMP_PATTERN = "db_%Y-%m-%d_%H%M%S" + DUMP_SUFFIX
+PART_SIZE = 32 * 1024 * 1024
 
-log = structlog.get_logger(__name__)
 
-format_arg = click.option("--format", type=click.Choice(["json", "table"]), default="json", show_default=True)
+@dataclass
+class Backup:
+    location: str
+    created_at: datetime
+    size_bytes: int
+
+
+@cache
+def get_s3():
+    return boto3.resource(
+        "s3",
+        region_name=os.environ["AWS_DEFAULT_REGION"],
+        aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],
+        aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
+    )
+
+
+def get_bucket() -> ServiceResource:
+    return get_s3().Bucket(os.environ["S3_BUCKET"])
+
+
+def create_backup(backup_type: str) -> str:
+    bucket = get_bucket()
+    created_at = datetime.now(UTC)
+    key = f"{DB_BACKUPS_FOLDER}/{backup_type}/{created_at.strftime(DUMP_PATTERN)}"
+    command = ["pg_dump", "-Fc", "--compress=zstd", "-c", "--if-exists", os.environ["DATABASE_URL"]]
+    upload = bucket.Object(key).initiate_multipart_upload()
+    parts = []
+    try:
+        with subprocess.Popen(command, stdout=subprocess.PIPE) as process:
+            try:
+                if process.stdout is None:
+                    raise RuntimeError("Missing pg_dump stdout")
+                while chunk := process.stdout.read(PART_SIZE):
+                    number = len(parts) + 1
+                    result = upload.Part(number).upload(Body=chunk)
+                    parts.append({"PartNumber": number, "ETag": result["ETag"]})
+            except BaseException:
+                process.kill()
+                raise
+            if status := process.wait():
+                raise subprocess.CalledProcessError(status, command)
+        if not parts:
+            raise ValueError("pg_dump produced an empty backup")
+        upload.complete(MultipartUpload={"Parts": parts})
+    except BaseException:
+        upload.abort()
+        raise
+    return key
+
+
+def list_backups(output_format: Literal["json", "table"]) -> str:
+    bucket = get_bucket()
+    backups = [
+        Backup(f"s3://{bucket.name}/{obj.key}", obj.last_modified, obj.size)
+        for folder in (DB_BACKUPS_FOLDER, *BACKUP_FOLDERS)
+        for obj in bucket.objects.filter(Prefix=f"{folder}/db_", Delimiter="/")
+        if obj.key.endswith(DUMP_SUFFIX)
+    ]
+    backups.sort(key=lambda backup: backup.created_at, reverse=True)
+    rows = [asdict(backup) for backup in backups]
+    if output_format == "table":
+        return tabulate(rows, headers="keys", tablefmt="grid")
+    return json.dumps(rows, indent=2, default=str)
+
+
+def restore_backup(source: str) -> None:
+    command = ["pg_restore", "--clean", "--if-exists", "--dbname", os.environ["DATABASE_URL"]]
+    if not source.startswith("s3://"):
+        with open(source, "rb") as dump:
+            subprocess.run(command, stdin=dump, check=True)
+        return
+
+    bucket = get_bucket()
+    prefix = f"s3://{bucket.name}/"
+    key = source.removeprefix(prefix)
+    folder, _, filename = key.rpartition("/")
+    if not source.startswith(prefix) or not filename or folder not in ("", DB_BACKUPS_FOLDER, *BACKUP_FOLDERS):
+        raise ValueError(f"Expected {prefix}{DB_BACKUPS_FOLDER}/<type>/<filename>")
+    with closing(bucket.Object(key).get()["Body"]) as body:
+        with subprocess.Popen(command, stdin=subprocess.PIPE) as process:
+            if process.stdin is None:
+                raise RuntimeError("Missing pg_restore stdin")
+            copyfileobj(body, process.stdin)
+        if process.returncode:
+            raise subprocess.CalledProcessError(process.returncode, command)
+
+
+def handle_errors[**P](command: Callable[P, None]) -> Callable[P, None]:
+    @wraps(command)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> None:
+        try:
+            command(*args, **kwargs)
+        except subprocess.CalledProcessError as exc:
+            sentry_sdk.capture_message(f"{exc.cmd[0]} exited with status {exc.returncode}", level="error")
+            raise SystemExit(exc.returncode) from exc
+        except (ValueError, OSError, BotoCoreError, ClientError) as exc:
+            sentry_sdk.capture_exception(exc)
+            raise click.ClickException(str(exc)) from exc
+
+    return wrapper
 
 
 @click.group()
 def cli() -> None:
-    """Manage database backups."""
-    structlog.configure(logger_factory=structlog.PrintLoggerFactory(file=sys.stderr))
+    """Manage PostgreSQL backups."""
+    sentry_sdk.init(include_local_variables=False)
 
 
 @cli.command()
-def create() -> None:
-    """Create a database backup."""
-
-    if not LOCAL_BACKUP_PATH and not B2_BUCKET:
-        raise click.ClickException("Set BACKUP_LOCAL_DIR or B2_BUCKET")
-
-    dump_command = ["pg_dump", "-Fc", "--compress=zstd", "-c", "--if-exists", DATABASE_URL]
-    filename = datetime.now().strftime("db_%Y-%m-%d_%H%M%S.Fc.dump.zstd")
-
-    if LOCAL_BACKUP_PATH:
-        LOCAL_BACKUP_PATH.mkdir(parents=True, exist_ok=True)
-        local_backup_path = LOCAL_BACKUP_PATH / filename
-        with local_backup_path.open("wb") as file:
-            result = subprocess.run(dump_command, stdout=file)
-            if result.returncode != 0:
-                local_backup_path.unlink(missing_ok=True)
-                raise SystemExit(result.returncode)
-        log.info("Saved local backup", path=str(local_backup_path))
-    else:
-        local_backup_path = None
-
-    if B2_BUCKET:
-        b2_manager = B2BackupManager(
-            application_key_id=B2_APPLICATION_KEY_ID,
-            application_key=B2_APPLICATION_KEY,
-            bucket_name=B2_BUCKET,
-        )
-        if local_backup_path:
-            b2_manager.upload_backup(local_backup_path, filename)
-        else:  # stream directly to B2
-            dump_proc = subprocess.Popen(dump_command, stdout=subprocess.PIPE)
-
-            if (stdout := dump_proc.stdout) is None:
-                dump_proc.kill()
-                raise click.ClickException("failed to open pg_dump stdout")
-
-            class _DumpStream:
-                def read(self, size: int = -1) -> bytes:
-                    chunk = stdout.read(size)
-                    if chunk:
-                        return chunk
-                    returncode = dump_proc.wait()
-                    if returncode != 0:
-                        raise subprocess.CalledProcessError(returncode, dump_proc.args)
-                    return b""
-
-            try:
-                b2_manager.upload_backup_stream(_DumpStream(), filename)
-            except subprocess.CalledProcessError as error:
-                raise SystemExit(error.returncode) from error
-            finally:
-                stdout.close()
-                if dump_proc.poll() is None:
-                    dump_proc.kill()
-                    dump_proc.wait()
-
-    print(filename)
+@click.option("--type", "backup_type", type=click.Choice(BACKUP_TYPES), default=MANUAL, show_default=True)
+@handle_errors
+def create(backup_type: str) -> None:
+    """Stream a database dump to S3."""
+    click.echo(create_backup(backup_type))
 
 
 @cli.command(name="list")
-@format_arg
-def list_(format: str) -> None:
-    """List available backups."""
-
-    backups = []
-
-    if LOCAL_BACKUP_PATH:
-        local_manager = LocalBackupManager(LOCAL_BACKUP_PATH)
-        backups.extend(local_manager.iter_backups())
-
-    if B2_BUCKET:
-        b2_manager = B2BackupManager(
-            application_key_id=B2_APPLICATION_KEY_ID,
-            application_key=B2_APPLICATION_KEY,
-            bucket_name=B2_BUCKET,
-        )
-        backups.extend(list(b2_manager.iter_backups()))
-
-    backups.sort(key=lambda backup: backup.created_at, reverse=True)
-
-    result = [asdict(backup) for backup in backups]
-    match format:
-        case "json":
-            json.dump(result, sys.stdout, indent=2, default=str)
-        case "table":
-            print(tabulate(result, headers="keys", tablefmt="grid"))
-        case _:
-            raise click.ClickException(f"invalid format: {format}")
-
-
-@cli.command()
-def rotate() -> None:
-    """Remove local backups beyond the retention count."""
-
-    if not LOCAL_ROTATE_KEEP_LAST or not LOCAL_BACKUP_PATH:
-        return
-
-    log.info("Rotating backup files", keep_last=LOCAL_ROTATE_KEEP_LAST)
-    local_manager = LocalBackupManager(LOCAL_BACKUP_PATH)
-    backups = sorted(
-        local_manager.iter_backups(),
-        key=lambda backup: backup.created_at,
-        reverse=True,
-    )
-
-    to_remove = backups[LOCAL_ROTATE_KEEP_LAST:]
-    for backup in to_remove:
-        backup.location.unlink()
-    log.info("Removed", files=[str(backup.location) for backup in to_remove])
+@click.option("--format", "output_format", type=click.Choice(["json", "table"]), default="json", show_default=True)
+@handle_errors
+def list_(output_format: Literal["json", "table"]) -> None:
+    """List S3 backups, newest first."""
+    click.echo(list_backups(output_format))
 
 
 @cli.command()
 @click.argument("source")
+@handle_errors
 def restore(source: str) -> None:
-    """Restore the database from a local path or B2 URI."""
-    restore_command = ["pg_restore", "--clean", "--if-exists", "--dbname", DATABASE_URL]
-
-    if source.startswith(("b2://", "b2id://")):
-        b2_manager = B2BackupManager(
-            bucket_name=B2_BUCKET or "",
-            application_key_id=B2_APPLICATION_KEY_ID,
-            application_key=B2_APPLICATION_KEY,
-        )
-        with subprocess.Popen(restore_command, stdin=subprocess.PIPE) as restore_proc:
-            if restore_proc.stdin is None:
-                raise click.ClickException("failed to open pg_restore stdin")
-            try:
-                b2_manager.download_backup(source).save(restore_proc.stdin, allow_seeking=restore_proc.stdin.seekable())
-            except ValueError as error:
-                raise click.ClickException(str(error)) from error
-            except BrokenPipeError:
-                pass
-        if restore_proc.returncode:
-            raise SystemExit(restore_proc.returncode)
-        return
-
-    with Path(source).open("rb") as dump:
-        result = subprocess.run(restore_command, stdin=dump)
-    if result.returncode != 0:
-        raise SystemExit(result.returncode)
-
-
-@cli.command(name="serve-metrics")
-@click.option("--port", type=int, default=8000, show_default=True)
-@click.option("--interval", type=click.IntRange(min=1), default=600, show_default=True, help="Refresh interval (s)")
-def serve_metrics(port: int, interval: int) -> None:
-    """Expose Prometheus metrics about backups."""
-
-    log.info("Starting metrics server", port=port, interval=interval)
-    start_http_server(port)
-    while True:
-        update_metrics()
-        sleep(interval)
+    """Restore from a local path or an s3://bucket/db/<type>/filename URL."""
+    restore_backup(source)
 
 
 if __name__ == "__main__":

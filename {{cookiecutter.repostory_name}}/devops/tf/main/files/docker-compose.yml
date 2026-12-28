@@ -63,15 +63,11 @@ services:
     restart: unless-stopped
     environment:
       - DATABASE_URL=$${DATABASE_URL}
-      - BACKUP_LOCAL_DIR=/var/backups
-      - BACKUP_LOCAL_ROTATE_KEEP_LAST=$${BACKUP_LOCAL_ROTATE_KEEP_LAST}
-      - B2_BUCKET=$${BACKUP_B2_BUCKET}
-      - B2_FOLDER=$${BACKUP_B2_FOLDER}
-      - B2_APPLICATION_KEY_ID=$${BACKUP_B2_APPLICATION_KEY_ID}
-      - B2_APPLICATION_KEY=$${BACKUP_B2_APPLICATION_KEY}
+      - S3_BUCKET=$${BACKUP_S3_BUCKET}
+      - AWS_DEFAULT_REGION=$${BACKUP_AWS_DEFAULT_REGION}
+      - AWS_ACCESS_KEY_ID=$${BACKUP_AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=$${BACKUP_AWS_SECRET_ACCESS_KEY}
       - SENTRY_DSN=$${SENTRY_DSN}
-    volumes:
-      - backups:/var/backups
     logging:
       <<: *app_logging
 
@@ -210,7 +206,6 @@ services:
 
 volumes:
   backend-static:
-  backups:
   gunicorn-socket:
   nodeexporter_collectors:
   {% if cookiecutter.observability %}

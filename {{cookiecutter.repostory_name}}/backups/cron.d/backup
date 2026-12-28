@@ -1,2 +1,3 @@
-0 3 * * * root /root/.venv/bin/backups create > /proc/1/fd/1 2>&1
-0 5 * * * root /root/.venv/bin/backups rotate > /proc/1/fd/1 2>&1
+0 3 * * * root /bin/bash -c 'source /root/backup.env && exec /root/.venv/bin/backups create --type daily' > /proc/1/fd/1 2>&1
+0 4 * * 1 root /bin/bash -c 'source /root/backup.env && exec /root/.venv/bin/backups create --type weekly' > /proc/1/fd/1 2>&1
+0 5 1 * * root /bin/bash -c 'source /root/backup.env && exec /root/.venv/bin/backups create --type monthly' > /proc/1/fd/1 2>&1
