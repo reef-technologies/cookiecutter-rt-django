@@ -1,5 +1,3 @@
-version: '3.7'
-
 {% if cookiecutter.observability %}
 x-otel-common-envs: &otel-common-envs
   OTEL_SERVICE_NAMESPACE: $${OTEL_SERVICE_NAMESPACE:-{{cookiecutter.repostory_name}}}
@@ -73,7 +71,7 @@ services:
 
   {% if cookiecutter.monitoring %}
   node-exporter:
-    image: ghcr.io/reef-technologies/node-exporter-aws-ec2:latest
+    image: prom/node-exporter:latest
     container_name: node-exporter
     restart: unless-stopped
     network_mode: host
@@ -83,8 +81,11 @@ services:
       - nodeexporter_collectors:/textfile_collectors
     command:
       - '--path.rootfs=/host'
-      - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
+      - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc|run|boot|var/.+)($$|/)'
       - '--collector.textfile.directory=textfile_collectors'
+      {% if cookiecutter.monitor_tcpstat %}
+      - '--collector.tcpstat'
+      {% endif %}
     logging: &exporter_logging
       driver: journald
       options:
@@ -125,17 +126,18 @@ services:
   {% endif %}
 
   nginx:
-    image: 'ghcr.io/reef-technologies/nginx-rt:v1.4.0'
+    image: 'ghcr.io/reef-technologies/nginx-rt:v1.4.1'
     restart: unless-stopped
     healthcheck:
       test: wget -q --spider http://0.0.0.0:8000/alive/ || exit 1
-    {% if cookiecutter.observability %}
     environment:
+    {% if cookiecutter.observability %}
       <<: *otel-common-envs
       OTEL_SERVICE_NAME: nginx
       OTEL_SERVICE_INSTANCE_ID: $${OTEL_SERVICE_INSTANCE_ID:-prod-1}
       OTEL_SERVICE_VERSION: $${GIT_SHA:-unknown}
     {% endif %}
+      NGINX_ALB_VPC_CIDR: "${vpc_cidr}"
     depends_on:
       - app
       {% if cookiecutter.monitoring %}

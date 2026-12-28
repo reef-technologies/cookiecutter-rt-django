@@ -5,7 +5,9 @@ Django settings for {{cookiecutter.django_project_name}} project.
 import inspect
 import logging
 {% if cookiecutter.use_celery %}
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
+{% else %}
+from datetime import UTC, datetime
 {% endif %}
 from functools import wraps
 from typing import Any
@@ -13,6 +15,8 @@ from typing import Any
 import environ
 import structlog
 from structlog_sentry import SentryProcessor
+
+from {{cookiecutter.django_project_name}}.envfile import load_env_file
 {% if cookiecutter.observability %}
 from {{cookiecutter.django_project_name}}.otel import add_otel_context_to_structlog, add_otel_resource_to_structlog
 {% endif %}
@@ -21,6 +25,7 @@ from {{cookiecutter.django_project_name}}.otel import add_otel_context_to_struct
 # from celery.schedules import crontab
 from kombu import Queue
 {% endif %}
+from django.core.exceptions import ImproperlyConfigured
 {% if cookiecutter.use_allauth %}
 from django.urls import reverse_lazy
 {% endif %}
@@ -55,9 +60,7 @@ if env.bool("ENV_FILL_MISSING_VALUES", default=False):
     for name, method in inspect.getmembers(env, predicate=inspect.ismethod):
         setattr(env, name, patch(method))
 
-# read from the .env file if hasn't been sourced already
-if env("ENV", default=None) is None:
-    env.read_env(root("../../.env"))
+load_env_file()
 
 ENV = env("ENV")
 
@@ -144,6 +147,7 @@ MIDDLEWARE = [
     {% if cookiecutter.monitor_view_execution_time_in_django and cookiecutter.monitoring %}
     "django_prometheus.middleware.PrometheusBeforeMiddleware",
     {% endif %}
+    "{{cookiecutter.django_project_name}}.{{cookiecutter.django_default_app_name}}.middleware.ClientIPMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     {% if cookiecutter.csp_enabled %}
@@ -177,67 +181,58 @@ if CORS_ENABLED := env.bool("CORS_ENABLED"):
     CORS_ALLOW_ALL_ORIGINS = env.bool("CORS_ALLOW_ALL_ORIGINS")
 
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+# django-structlog logs the request IP via its django-ipware dependency; read only REMOTE_ADDR
+# so clients cannot spoof the logged IP with forwarding headers
+IPWARE_META_PRECEDENCE_ORDER = ("REMOTE_ADDR",)
 
 {% if cookiecutter.csp_enabled %}
-CONTENT_SECURITY_POLICY = {
-    "EXCLUDE_URL_PREFIXES": env.tuple("CSP_EXCLUDE_URL_PREFIXES"),
-    "DIRECTIVES": {
-        "default-src": env.tuple("CSP_DEFAULT_SRC"),
-        "script-src": env.tuple("CSP_SCRIPT_SRC"),
-        "script-src-attr": env.tuple("CSP_SCRIPT_SRC_ATTR"),
-        "script-src-elem": env.tuple("CSP_SCRIPT_SRC_ELEM"),
-        "img-src": env.tuple("CSP_IMG_SRC"),
-        "object-src": env.tuple("CSP_OBJECT_SRC"),
-        "media-src": env.tuple("CSP_MEDIA_SRC"),
-        "frame-src": env.tuple("CSP_FRAME_SRC"),
-        "font-src": env.tuple("CSP_FONT_SRC"),
-        "connect-src": env.tuple("CSP_CONNECT_SRC"),
-        "style-src": env.tuple("CSP_STYLE_SRC"),
-        "style-src-attr": env.tuple("CSP_STYLE_SRC_ATTR"),
-        "style-src-elem": env.tuple("CSP_STYLE_SRC_ELEM"),
-        "base-uri": env.tuple("CSP_BASE_URI"),
-        "frame-ancestors": env.tuple("CSP_FRAME_ANCESTORS"),
-        "form-action": env.tuple("CSP_FORM_ACTION"),
-        "sandbox": env.tuple("CSP_SANDBOX"),
-        "report-uri": env.str("CSP_REPORT_URI"),
-        "report-to": env.str("CSP_REPORT_TO"),
-        "manifest-src": env.tuple("CSP_MANIFEST_SRC"),
-        "worker-src": env.tuple("CSP_WORKER_SRC"),
-        "upgrade-insecure-requests": env.bool("CSP_UPGRADE_INSECURE_REQUESTS"),
-        "require-trusted-types-for": env.tuple("CSP_REQUIRE_TRUSTED_TYPES_FOR"),
-        "trusted-types": env.tuple("CSP_TRUSTED_TYPES"),
-    },
-}
+def _csp_policy(prefix: str, *, default_src: tuple[str, ...] | None = None) -> dict[str, Any]:
+    directives: dict[str, tuple[str, ...] | str | bool | None] = {}
+    for directive in (
+        "default-src",
+        "script-src",
+        "script-src-attr",
+        "script-src-elem",
+        "img-src",
+        "object-src",
+        "media-src",
+        "frame-src",
+        "font-src",
+        "connect-src",
+        "style-src",
+        "style-src-attr",
+        "style-src-elem",
+        "base-uri",
+        "frame-ancestors",
+        "form-action",
+        "sandbox",
+        "manifest-src",
+        "worker-src",
+        "require-trusted-types-for",
+        "trusted-types",
+    ):
+        env_name = prefix + directive.upper().replace("-", "_")
+        sources = env.tuple(env_name, cast=str.strip, default=())
+        # django-csp serializes empty tuples as bare directives. None also
+        # suppresses django-csp's implicit default-src for partial policies.
+        directives[directive] = tuple(filter(None, sources)) or None
 
-CONTENT_SECURITY_POLICY_REPORT_ONLY = {
-    "EXCLUDE_URL_PREFIXES": env.tuple("CSP_REPORT_ONLY_EXCLUDE_URL_PREFIXES"),
-    "DIRECTIVES": {
-        "default-src": env.tuple("CSP_REPORT_ONLY_DEFAULT_SRC"),
-        "script-src": env.tuple("CSP_REPORT_ONLY_SCRIPT_SRC"),
-        "script-src-attr": env.tuple("CSP_REPORT_ONLY_SCRIPT_SRC_ATTR"),
-        "script-src-elem": env.tuple("CSP_REPORT_ONLY_SCRIPT_SRC_ELEM"),
-        "img-src": env.tuple("CSP_REPORT_ONLY_IMG_SRC"),
-        "object-src": env.tuple("CSP_REPORT_ONLY_OBJECT_SRC"),
-        "media-src": env.tuple("CSP_REPORT_ONLY_MEDIA_SRC"),
-        "frame-src": env.tuple("CSP_REPORT_ONLY_FRAME_SRC"),
-        "font-src": env.tuple("CSP_REPORT_ONLY_FONT_SRC"),
-        "connect-src": env.tuple("CSP_REPORT_ONLY_CONNECT_SRC"),
-        "style-src": env.tuple("CSP_REPORT_ONLY_STYLE_SRC"),
-        "style-src-attr": env.tuple("CSP_REPORT_ONLY_STYLE_SRC_ATTR"),
-        "style-src-elem": env.tuple("CSP_REPORT_ONLY_STYLE_SRC_ELEM"),
-        "base-uri": env.tuple("CSP_REPORT_ONLY_BASE_URI"),
-        "frame-ancestors": env.tuple("CSP_REPORT_ONLY_FRAME_ANCESTORS"),
-        "form-action": env.tuple("CSP_REPORT_ONLY_FORM_ACTION"),
-        "sandbox": env.tuple("CSP_REPORT_ONLY_SANDBOX"),
-        "report-uri": env.str("CSP_REPORT_ONLY_REPORT_URI"),
-        "report-to": env.str("CSP_REPORT_ONLY_REPORT_TO"),
-        "manifest-src": env.tuple("CSP_REPORT_ONLY_MANIFEST_SRC"),
-        "worker-src": env.tuple("CSP_REPORT_ONLY_WORKER_SRC"),
-        "upgrade-insecure-requests": env.bool("CSP_REPORT_ONLY_UPGRADE_INSECURE_REQUESTS"),
-        "require-trusted-types-for": env.tuple("CSP_REPORT_ONLY_REQUIRE_TRUSTED_TYPES_FOR"),
-        "trusted-types": env.tuple("CSP_REPORT_ONLY_TRUSTED_TYPES"),
-    },
-}
+    directives["default-src"] = directives["default-src"] or default_src
+    directives["report-uri"] = env.str(f"{prefix}REPORT_URI", default="").strip() or None
+    directives["report-to"] = env.str(f"{prefix}REPORT_TO", default="").strip() or None
+    directives["upgrade-insecure-requests"] = env.bool(f"{prefix}UPGRADE_INSECURE_REQUESTS", default=False)
+
+    if not any(directives.values()):
+        return {}
+
+    return {
+        "EXCLUDE_URL_PREFIXES": env.tuple(f"{prefix}EXCLUDE_URL_PREFIXES", default=()),
+        "DIRECTIVES": directives,
+    }
+
+
+CONTENT_SECURITY_POLICY = _csp_policy("CSP_", default_src=("'none'",))
+CONTENT_SECURITY_POLICY_REPORT_ONLY = _csp_policy("CSP_REPORT_ONLY_")
 {% endif %}
 
 ROOT_URLCONF = "{{cookiecutter.django_project_name}}.urls"
@@ -271,6 +266,20 @@ if env("DATABASE_POOL_URL"):  # DB transaction-based connection pool, such as on
     }
 elif env("DATABASE_URL"):
     DATABASES["default"] = env.db_url("DATABASE_URL")
+
+if DATABASES:
+    {% if cookiecutter.use_channels %}
+    # The app is served through ASGI, where Django advises against persistent connections, so reuse
+    # them through psycopg's pool instead. Each gunicorn worker and Celery process has its own pool.
+    DATABASES["default"].setdefault("OPTIONS", {})["pool"] = {
+        "min_size": env.int("DATABASE_POOL_MIN_SIZE", default=1),
+        "max_size": env.int("DATABASE_POOL_MAX_SIZE", default=4),
+    }
+    {% else %}
+    # keep connections open between requests, checking that one still works before reusing it
+    DATABASES["default"]["CONN_MAX_AGE"] = env.int("DATABASE_CONN_MAX_AGE", default=60)
+    DATABASES["default"]["CONN_HEALTH_CHECKS"] = True
+    {% endif %}
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
@@ -309,6 +318,8 @@ REST_FRAMEWORK = {
         "rest_framework.throttling.UserRateThrottle",
     ],
     "DEFAULT_THROTTLE_RATES": {"anon": "10/m", "user": "100/m"},
+    # ClientIPMiddleware already sets REMOTE_ADDR for proxied requests.
+    "NUM_PROXIES": 0,
     "DEFAULT_PAGINATION_CLASS": "{{cookiecutter.django_project_name}}.api.pagination.CursorPagination",
     "PAGE_SIZE": 20,
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
@@ -326,7 +337,6 @@ SPECTACULAR_SETTINGS = {
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
 USE_I18N = True
-USE_L10N = True
 USE_TZ = True
 
 # Static files (CSS, JavaScript, Images)
@@ -339,11 +349,27 @@ MEDIA_ROOT = env("MEDIA_ROOT")
 # redirect HTTP to HTTPS
 if env.bool("HTTPS_REDIRECT") and not DEBUG:
     SECURE_SSL_REDIRECT = True
-    SECURE_REDIRECT_EXEMPT = []  # type: ignore
+    # Health checks reach the app over plain HTTP: the socket probe and the AWS load balancer,
+    # which cannot send X-Forwarded-Proto. Redirecting them would hide whether the app is up.
+    SECURE_REDIRECT_EXEMPT = [r"^alive/$"]
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
 else:
     SECURE_SSL_REDIRECT = False
+
+
+def _parse_security_txt_expires(value: str) -> datetime | None:
+    if not value:
+        return None
+    try:
+        expires = datetime.fromisoformat(value)
+    except ValueError as exc:
+        raise ImproperlyConfigured(f"SECURITY_TXT_EXPIRES must be an ISO 8601 date, e.g. 2027-10-01, got {value!r}") from exc
+    return expires if expires.tzinfo else expires.replace(tzinfo=UTC)
+
+
+SECURITY_TXT_CONTACTS = env.list("SECURITY_TXT_CONTACTS", default=[])
+SECURITY_TXT_EXPIRES = _parse_security_txt_expires(env("SECURITY_TXT_EXPIRES", default=""))
 
 {% if cookiecutter.use_channels %}
 CHANNELS_BACKEND_URL = env("CHANNELS_BACKEND_URL")
@@ -357,11 +383,15 @@ CHANNEL_LAYERS = {
 }
 {% endif %}
 
-{% if cookiecutter.monitoring %}
-REDIS_HOST = env("REDIS_HOST")
-REDIS_PORT = env.int("REDIS_PORT")
+REDIS_HOST = env("REDIS_HOST", default="redis")
+REDIS_PORT = env.int("REDIS_PORT", default=6379)
 REDIS_URL = f"redis://{REDIS_HOST}:{REDIS_PORT}"
-{% endif %}
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": env("CACHE_URL", default=f"{REDIS_URL}/2"),
+    },
+}
 
 CONSTANCE_BACKEND = "constance.backends.database.DatabaseBackend"
 CONSTANCE_CONFIG: dict[str, tuple[Any, str, type]] = {
@@ -372,9 +402,7 @@ CONSTANCE_CONFIG: dict[str, tuple[Any, str, type]] = {
 CELERY_BROKER_URL = env("CELERY_BROKER_URL")
 CELERY_RESULT_BACKEND = env("CELERY_BROKER_URL")  # store results in Redis
 CELERY_RESULT_EXPIRES = int(timedelta(days=1).total_seconds())  # time until task result deletion
-CELERY_COMPRESSION = "gzip"  # task compression
-CELERY_MESSAGE_COMPRESSION = "gzip"  # result compression
-CELERY_SEND_EVENTS = True  # needed for worker monitoring
+CELERY_TASK_COMPRESSION = "gzip"
 CELERY_BEAT_SCHEDULE = {  # type: ignore
     # 'task_name': {
     #     'task': "{{cookiecutter.django_project_name}}.{{cookiecutter.django_default_app_name}}.tasks.demo_task",
@@ -460,6 +488,9 @@ LOGGING_FOREIGN_PRE_CHAIN = [
 def _exclude_pidbox_notifications(record: logging.LogRecord) -> bool:
     return "pidbox received method" not in record.getMessage()
 
+
+LOG_LEVEL = env.str("LOG_LEVEL", default="DEBUG" if ENV == "backend-dev" else "INFO").strip().upper()
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
@@ -477,7 +508,7 @@ LOGGING = {
     },
     "filters": {
         "exclude_pidbox_notifications": {
-            # these are notifications about Flower pinging workers
+            # pidbox control messages, e.g. pings from Flower and the `celery status` health check
             "()": CallbackFilter,
             "callback": _exclude_pidbox_notifications,
         },
@@ -486,21 +517,21 @@ LOGGING = {
         "console": {
             "class": "logging.StreamHandler",
             "formatter": "console" if DEBUG else "json",
+            "level": LOG_LEVEL,
         },
     },
     "root": {
         "handlers": ["console"],
-        "level": "DEBUG",
+        "level": LOG_LEVEL,
     },
     "loggers": {
+        # these loggers inherit the root logger's handler
         **{
             package_name: {
-                "handlers": ["console"],
                 "level": "INFO",
             }
             for package_name in (
                 "django",
-                "django_structlog.*",
                 "celery",
                 "celery.task",
                 "celery.redirected",
@@ -540,7 +571,7 @@ STRUCTLOG_CONFIGURATION: dict[str, Any] = dict(
 structlog.configure(**STRUCTLOG_CONFIGURATION)
 
 
-def _drop_structlog_duplicates(entry: dict, hint: dict) -> dict | None:
+def _drop_structlog_duplicates[Entry](entry: Entry, hint: dict[str, Any]) -> Entry | None:
     """Drop Sentry entries already reported by LOGGING_SENTRY_PROCESSOR.
 
     structlog events also reach stdlib logging, but with `exc_info` already rendered to a string by
@@ -596,8 +627,6 @@ if SENTRY_DSN:
 LOGIN_URL = reverse_lazy("account_login")
 LOGIN_REDIRECT_URL = "/"
 ACCOUNT_ADAPTER = "{{cookiecutter.django_project_name}}.{{cookiecutter.django_default_app_name}}.adapters.AccountAdapter"
-ALLAUTH_TRUSTED_PROXY_COUNT = 1
-ALLAUTH_TRUSTED_CLIENT_IP_HEADER = not DEBUG and "X-Real-IP"
 ACCOUNT_LOGIN_METHODS = {"email"}
 ACCOUNT_SIGNUP_FIELDS = ['email*', 'password1*', 'password2*']
 ACCOUNT_EMAIL_VERIFICATION = "none"

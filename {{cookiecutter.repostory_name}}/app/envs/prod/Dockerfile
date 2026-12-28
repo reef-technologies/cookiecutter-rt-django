@@ -14,22 +14,31 @@ ENV UV_COMPILE_BYTECODE=1
 # Copy from the cache instead of linking since it's a mounted volume
 ENV UV_LINK_MODE=copy
 
-RUN apt-get update && apt-get install -y git build-essential libffi-dev
+RUN apt-get update && apt-get install -y git
 RUN --mount=type=cache,target=/root/.cache/uv \
 	uv sync --frozen --no-install-project --no-dev --no-editable
-COPY ./app/src/ ./app/envs/prod/entrypoint.sh ./app/envs/prod/gunicorn.conf.py ./app/envs/prod/celery-entrypoint.sh ./app/envs/prod/prometheus-cleanup.sh /root/src/
+COPY ./app/src/ ./app/envs/prod/entrypoint.sh ./app/envs/prod/gunicorn.conf.py /root/src/
+{% if cookiecutter.use_celery %}
+COPY ./app/envs/prod/celery-entrypoint.sh ./app/envs/prod/celery-healthcheck.sh /root/src/
+{% endif %}
+{% if cookiecutter.monitoring %}
+COPY ./app/envs/prod/prometheus-cleanup.sh /root/src/
+{% endif %}
 RUN --mount=type=cache,target=/root/.cache/uv \
 	uv sync --frozen --no-dev --no-editable
 
-RUN ENV=prod ENV_FILL_MISSING_VALUES=1 SECRET_KEY=dummy uv run python3 manage.py collectstatic --no-input --clear
+RUN ENV=prod ENV_FILL_MISSING_VALUES=1 SECRET_KEY=dummy uv run --no-sync python3 manage.py collectstatic --no-input --clear
 
 FROM $BASE_IMAGE AS secondary-image
 ARG GIT_SHA=unknown
 LABEL builder=false
+{% if cookiecutter.use_celery and cookiecutter.use_flower %}
 
+# wget is used by the celery-flower health check
 RUN apt-get update \
 	&& apt-get install -y wget \
 	&& rm -rf /var/lib/apt/lists/*
+{% endif %}
 
 WORKDIR /root/src/
 ENV PYTHONUNBUFFERED=1
@@ -38,4 +47,6 @@ ENV GIT_SHA="${GIT_SHA}"
 ENV OTEL_SERVICE_VERSION="${GIT_SHA}"
 
 COPY --from=base-image /root/src/ /root/src/
+# outside STATIC_ROOT, which the static files volume covers; entrypoint.sh copies them into it
+COPY --from=base-image /var/static/ /root/static/
 CMD ["./entrypoint.sh"]

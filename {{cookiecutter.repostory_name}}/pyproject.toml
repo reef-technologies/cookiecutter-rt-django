@@ -25,7 +25,7 @@ dependencies = [
     {% endif %}
     {% endif %}
     "gunicorn~=25.0.3",
-    "psycopg[binary]~=3.3.2",
+    "psycopg[binary{% if cookiecutter.use_channels %},pool{% endif %}]~=3.3.2",
     "redis~=7.1.1",
     "sentry-sdk~=2.52.0",
     "structlog-sentry~=2.2.1",
@@ -36,7 +36,6 @@ dependencies = [
     "psutil~=7.2.2",
     "prometheus-client @ git+https://github.com/reef-technologies/prometheus_client.git@17d1a283430153458c01a66a09ae6effe66f7aa8",
     "django-prometheus~=2.4.1",
-    "django-business-metrics>=2.0.0,<3",  # 1.x leaks DB connections; exempt from exclude-newer below
     {% endif %}
     {% if cookiecutter.observability %}
     "opentelemetry-sdk~=1.41.1",
@@ -122,14 +121,14 @@ ignore = [
 "**/test*/**.py" = ["D", "F403", "F405", "S106", "S311"]
 
 [tool.codespell]
-skip = '*.min.js,*.lock,*/monitoring_certs/*'
+skip = '*.min.js,*.lock,*/monitoring_certs/*,./redis,./db/data,./letsencrypt,./prometheus-metrics,./logs'
 ignore-words-list = 'datas'
 
 [tool.uv]
 required-version = ">=0.13.4"
 exclude-newer = "14 days"
 # certifi carries a CA bundle: take its fixes without the cooldown
-exclude-newer-package = { django = false, cryptography = false, certifi = false, django-business-metrics = false }
+exclude-newer-package = { django = false, cryptography = false, certifi = false }
 constraint-dependencies = [
     "urllib3>=2.7.0",
     "idna>=3.15",

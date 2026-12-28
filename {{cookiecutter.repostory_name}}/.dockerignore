@@ -17,3 +17,8 @@ venv
 .terraform/
 .nox/
 __pycache__
+.git
+.ruff_cache/
+.pdm-build/
+prometheus-metrics/
+logs/

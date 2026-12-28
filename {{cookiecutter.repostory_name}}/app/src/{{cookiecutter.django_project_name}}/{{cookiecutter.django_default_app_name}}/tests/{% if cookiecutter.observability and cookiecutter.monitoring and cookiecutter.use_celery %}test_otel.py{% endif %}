@@ -1,0 +1,28 @@
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+
+def test_wsgi_request_instruments_once_when_metrics_imports_celery():
+    # Use a fresh interpreter so Django and the instrumentors start uninitialized.
+    request = """
+from django.conf import settings
+from django.test import RequestFactory
+from {{cookiecutter.django_project_name}}.wsgi import application
+
+response = application(RequestFactory().get("/alive/").environ, lambda status, headers: None)
+assert response.status_code == 200
+response.close()
+assert settings.MIDDLEWARE.count("opentelemetry.instrumentation.django.middleware.otel_middleware._DjangoMiddleware") == 1
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", request],
+        cwd=Path(__file__).resolve().parents[3],
+        env={**os.environ, "OTEL_SDK_DISABLED": "false"},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "already instrumented" not in result.stderr.lower()

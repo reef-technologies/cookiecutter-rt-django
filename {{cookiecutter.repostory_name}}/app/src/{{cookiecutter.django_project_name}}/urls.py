@@ -13,18 +13,17 @@ from fingerprint.views import FingerprintView
 {% if cookiecutter.use_rest_framework %}
 from .api.routers import router as api_router
 {% endif %}
-{% if cookiecutter.monitoring %}
-from .{{cookiecutter.django_default_app_name}}.business_metrics import metrics_manager
-{% endif %}
 {% if cookiecutter.use_channels %}
 from .{{cookiecutter.django_default_app_name}}.consumers import DefaultConsumer
 {% endif %}
 {% if cookiecutter.monitoring %}
 from .{{cookiecutter.django_default_app_name}}.metrics import metrics_view
-
 {% endif %}
+from .{{cookiecutter.django_default_app_name}}.security_txt import security_txt
+
 urlpatterns = [
     path("alive/", lambda _: HttpResponse(b"ok")),
+    path(".well-known/security.txt", security_txt),
     {% if cookiecutter.use_allauth %}
     path("admin/login/", lambda _: HttpResponseRedirect(settings.LOGIN_URL)),
     {% endif %}
@@ -40,7 +39,6 @@ urlpatterns = [
     {% endif %}
     {% if cookiecutter.monitoring %}
     path("metrics", metrics_view, name="prometheus-django-metrics"),
-    path("business-metrics", metrics_manager.view, name="prometheus-business-metrics"),
     {% endif %}
     {% if cookiecutter.use_allauth %}
     path("accounts/", include("allauth.urls")),

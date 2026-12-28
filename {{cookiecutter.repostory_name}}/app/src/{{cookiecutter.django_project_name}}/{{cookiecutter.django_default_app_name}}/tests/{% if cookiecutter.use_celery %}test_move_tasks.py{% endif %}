@@ -1,0 +1,66 @@
+from uuid import uuid4
+
+import pytest
+from django.core.management import call_command
+from redis import Redis
+from redis.exceptions import ResponseError
+
+from {{cookiecutter.django_project_name}}.celery import move_tasks
+
+
+@pytest.fixture
+def queues(settings):
+    prefix = f"test:move-tasks:{uuid4()}"
+    source, destination = f"{prefix}:source", f"{prefix}:destination"
+    with Redis.from_url(settings.CELERY_BROKER_URL) as client:
+        try:
+            yield client, source, destination
+        finally:
+            client.delete(source, destination)
+
+
+def test_move_tasks_preserves_order_across_batches(queues):
+    client, source, destination = queues
+    client.rpush(source, b"first", b"second", b"first")
+    client.rpush(destination, b"existing")
+
+    move_tasks(source, destination, chunk_size=2)
+
+    assert client.lrange(source, 0, -1) == []
+    assert client.lrange(destination, 0, -1) == [b"existing", b"first", b"second", b"first"]
+
+
+def test_move_tasks_skips_entry_claimed_after_reading_source(queues, monkeypatch):
+    client, source, destination = queues
+    client.rpush(source, b"first", b"claimed")
+    claimed = []
+
+    def with_concurrent_pop(read):
+        def read_then_pop(redis_client, name, *args):
+            result = read(redis_client, name, *args)
+            if name == source and not claimed:
+                claimed.append(client.rpop(source))
+            return result
+
+        return read_then_pop
+
+    monkeypatch.setattr(Redis, "llen", with_concurrent_pop(Redis.llen))
+    monkeypatch.setattr(Redis, "lrange", with_concurrent_pop(Redis.lrange))
+
+    move_tasks(source, destination)
+
+    assert claimed == [b"claimed"]
+    assert client.lrange(source, 0, -1) == []
+    assert client.lrange(destination, 0, -1) == [b"first"]
+
+
+def test_move_tasks_leaves_source_intact_when_destination_is_invalid(queues):
+    client, source, destination = queues
+    client.rpush(source, b"first", b"second")
+    client.set(destination, b"not a queue")
+
+    with pytest.raises(ResponseError, match="WRONGTYPE"):
+        call_command("move_tasks", source, destination)
+
+    assert client.lrange(source, 0, -1) == [b"first", b"second"]
+    assert client.get(destination) == b"not a queue"

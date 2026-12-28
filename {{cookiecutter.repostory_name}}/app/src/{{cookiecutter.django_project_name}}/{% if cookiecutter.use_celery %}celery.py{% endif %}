@@ -1,4 +1,4 @@
-import logging
+import logging.config
 import os
 
 import structlog
@@ -39,7 +39,7 @@ app.autodiscover_tasks(lambda: settings.INSTALLED_APPS)
 @setup_logging.connect
 def receiver_setup_logging(loglevel, logfile, format, colorize, **kwargs):  # pragma: no cover
     config = settings.LOGGING
-    # worker and master have a logfile, beat does not
+    # Detached workers use the supplied log destination. Beat uses the console handler.
     if logfile:
         config["handlers"]["console"]["class"] = "logging.FileHandler"
         config["handlers"]["console"]["filename"] = logfile
@@ -71,12 +71,19 @@ def get_num_tasks_in_queue(queue_name: str) -> int:
 {% if cookiecutter.monitoring %}
 
 class CeleryQueueLenCollector(Collector):
-    def collect(self) -> list[Metric]:
-        metric = GaugeMetricFamily(
+    @staticmethod
+    def _new_metric() -> GaugeMetricFamily:
+        return GaugeMetricFamily(
             "celery_queue_len",
             "How many tasks are there in a queue",
             labels=["queue"],
         )
+
+    def describe(self) -> list[Metric]:
+        return [self._new_metric()]
+
+    def collect(self) -> list[Metric]:
+        metric = self._new_metric()
         for queue in settings.CELERY_TASK_QUEUES:
             metric.add_metric([queue.name], get_num_tasks_in_queue(queue.name))
         return [metric]
@@ -84,16 +91,18 @@ class CeleryQueueLenCollector(Collector):
 
 
 def move_tasks(source_queue: str, destination_queue: str, chunk_size: int = 100) -> None:
-    with app.pool.acquire(block=True) as conn:
-        client = conn.default_channel.client
-        tasks = client.lrange(source_queue, 0, -1)
+    if source_queue == destination_queue:
+        return
 
-        for chunk in chunked(tasks, chunk_size):
+    with app.pool.acquire(block=True) as conn, conn.default_channel.conn_or_acquire() as client:
+        # Limit each run to the initial queue length so it finishes while producers are active.
+        num_tasks = client.llen(source_queue)
+        for chunk in chunked(range(num_tasks), chunk_size):
             with client.pipeline() as pipe:
-                for task in chunk:
-                    client.rpush(destination_queue, task)
-                    client.lrem(source_queue, 1, task)
-                pipe.execute()
+                for _ in chunk:
+                    pipe.lmove(source_queue, destination_queue, src="LEFT", dest="RIGHT")
+                if None in pipe.execute():
+                    return
 
 
 def flush_tasks(queue_name: str) -> None:

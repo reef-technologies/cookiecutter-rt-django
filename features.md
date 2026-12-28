@@ -59,6 +59,7 @@
 - Overall ssllabs security class:
   A+ 100/100/90/90 (to keep compatibility with some older clients)
 - Optional fingerprinting of users on backend and frontend sides
+- [security.txt](https://www.rfc-editor.org/rfc/rfc9116) security vulnerabilities reporting channel
 
 ## Reliability
 
@@ -81,7 +82,6 @@
   - PostgreSQL monitoring via [postgres\_exporter](https://github.com/prometheus-community/postgres_exporter), enabled with `monitoring`:
     instance health and resource usage from the default collectors, per-query calls/time/rows from `pg_stat_statements` (preloaded on the bundled `db`), read through a dedicated read-only `postgres_exporter` role.
     Exposed on the mTLS monitoring port as `/postgres-metrics/` and on `localhost:9187` in dev.
-  - [Integration of framework allowing easy addition of new application-level metrics](https://github.com/reef-technologies/django-business-metrics)
   - nginx-level dashboard section for http/ws statistics
   - Active monitoring dashboard (http ping)
   - Alert history dashboard

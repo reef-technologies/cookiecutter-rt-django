@@ -1,5 +1,3 @@
-version: '3.7'
-
 {% if cookiecutter.observability %}
 x-otel-common-envs: &otel-common-envs
   OTEL_SERVICE_NAMESPACE: ${OTEL_SERVICE_NAMESPACE:-{{cookiecutter.repostory_name}}}
@@ -20,12 +18,12 @@ x-logging: &logging
 services:
   redis:
     {% if cookiecutter.use_valkey %}
-    image: mirror.gcr.io/valkey/valkey:8.1-alpine
+    image: valkey/valkey:8.1-alpine
     command: valkey-server --appendonly yes
     healthcheck:
       test: valkey-cli ping
     {% else %}
-    image: mirror.gcr.io/redis:6-alpine
+    image: redis:6-alpine
     command: redis-server --appendonly yes
     healthcheck:
       test: redis-cli ping
@@ -39,7 +37,7 @@ services:
   db:
     image: postgres:14-alpine
     healthcheck:
-      test: pg_isready -U ${POSTGRES_USER} || exit 1
+      test: pg_isready -h 127.0.0.1 -U ${POSTGRES_USER} -d ${POSTGRES_DB} || exit 1
     restart: unless-stopped
     env_file: ./.env
     environment:
@@ -136,8 +134,10 @@ services:
     image: {{cookiecutter.django_project_name}}/app
     pull_policy: never  # built locally by the `app` service; `docker compose pull` must skip it
     init: true
+    stop_grace_period: 30s
     healthcheck:
-      test: celery -A {{cookiecutter.django_project_name}} status > /dev/null || exit 1
+      # node names must match WORKERS in celery-entrypoint.sh
+      test: ./celery-healthcheck.sh master worker
     restart: unless-stopped
     env_file: ./.env
     environment:
@@ -158,6 +158,7 @@ services:
     tmpfs: /run
     depends_on:
       - redis
+      - db
       {% if cookiecutter.observability %}
       - alloy
       {% endif %}
@@ -176,11 +177,11 @@ services:
       <<: *otel-app-envs
       OTEL_SERVICE_NAME: celery-beat
       {% endif %}
-    command: nice celery -A {{cookiecutter.django_project_name}} beat -l INFO --schedule /tmp/celerybeat-schedule -f /tmp/logs/celery-beat.log
-    volumes:
-      - ./logs:/tmp/logs
+    # no -l/--loglevel: the setup_logging receiver in celery.py sets the level from LOG_LEVEL
+    command: nice celery -A {{cookiecutter.django_project_name}} beat --schedule /tmp/celerybeat-schedule
     depends_on:
       - redis
+      - db
       {% if cookiecutter.observability %}
       - alloy
       {% endif %}
@@ -211,13 +212,11 @@ services:
   {% endif %}
 
   nginx:
-    image: 'ghcr.io/reef-technologies/nginx-rt:v1.4.0'
+    image: 'ghcr.io/reef-technologies/nginx-rt:v1.4.1'
     restart: unless-stopped
     healthcheck:
-      test: [
-        "CMD-SHELL",
-        "curl 0.0.0.0:80/alive/ -s --fail -H \"Host: $NGINX_HOST\" -H \"User-Agent: docker-compose-healthcheck\" -o /dev/null || exit 1"
-      ]
+      # HTTPS, so the response comes from the app (port 80 only redirects); -k: this checks the app, not the certificate
+      test: ["CMD-SHELL", "curl -fsSk --resolve \"$NGINX_HOST:443:127.0.0.1\" \"https://$NGINX_HOST/alive/\" -o /dev/null"]
       interval: 30s
       retries: 5
       start_period: 20s

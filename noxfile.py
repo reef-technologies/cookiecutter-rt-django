@@ -281,6 +281,108 @@ def test_crufted_project(session, cruft_config_name):
             session.run("nox", "-s", "test")
 
 
+@nox.session(python=PYTHON_VERSION, tags=["crufted_project"])
+@nox.parametrize(
+    "overrides",
+    [
+        nox.param({"deployment_type": "aws"}, id="aws"),
+        nox.param(
+            {
+                "deployment_type": "direct",
+                "monitoring": False,
+                "observability": False,
+                "use_celery": False,
+                "use_channels": False,
+                "use_flower": False,
+            },
+            id="minimal_direct",
+        ),
+    ],
+)
+def check_crufted_production(session, overrides):
+    """Build the production image and check nginx for the rendered template."""
+    with crufted_project(session, get_cruft_config(**overrides)):
+        session.run("uvx", "--with", "pyyaml", "nox", "-vs", "check_production", external=True)
+
+
+@nox.session(python=PYTHON_VERSION, tags=["crufted_project"])
+@nox.parametrize("cruft_config_name", CRUFT_TESTED_CONFIGS)
+def test_node_exporter_compose(session, cruft_config_name):
+    """Check that the AWS and direct deployments configure node-exporter the same way."""
+    import yaml
+
+    with crufted_project(session, get_cruft_config(cruft_config_name, deployment_type="aws")) as project_path:
+        # AWS projects also contain the direct deployment's compose file
+        direct = yaml.safe_load((project_path / "envs/prod/docker-compose.yml").read_text())
+        # the AWS file is a Terraform template; undo its escaping and the "###" that cloud-init strips on the host
+        aws_template = (project_path / "devops/tf/main/files/docker-compose.yml").read_text()
+        aws = yaml.safe_load(aws_template.replace("$${", "${").replace("###", ""))
+
+    direct_service = direct["services"]["node-exporter"]
+    aws_service = aws["services"]["node-exporter"]
+    if direct_service != aws_service:
+        session.error(
+            "node-exporter differs between envs/prod/docker-compose.yml and devops/tf/main/files/docker-compose.yml:\n"
+            f"direct: {json.dumps(direct_service, indent=2)}\naws: {json.dumps(aws_service, indent=2)}"
+        )
+
+
+@nox.session(python=PYTHON_VERSION, tags=["crufted_project"])
+def test_check_template_update(session):
+    """Check that the generated `bin/check-template-update.sh` reports how far the project lags the template."""
+    template_path = ROOT.absolute()
+
+    def git_output(*args):
+        return subprocess.run(["git", *args], cwd=template_path, check=True, text=True, capture_output=True).stdout
+
+    head = git_output("rev-parse", "HEAD").strip()
+    base = git_output("rev-parse", "HEAD~20").strip()
+    expected_behind = int(
+        git_output(
+            "rev-list",
+            "--count",
+            f"{base}..{head}",
+            "--",
+            "{{cookiecutter.repostory_name}}",
+            "hooks",
+            "cookiecutter.json",
+        )
+    )
+    assert expected_behind > 0, "pick an older base commit, the last 20 commits do not touch the generated project"
+
+    with crufted_project(session, get_cruft_config()) as project_path:
+        cruft_json_path = project_path / ".cruft.json"
+        original_cruft_json = cruft_json_path.read_text()
+
+        def check(**cruft_overrides):
+            if cruft_overrides:
+                cruft_json_path.write_text(json.dumps({**json.loads(original_cruft_json), **cruft_overrides}))
+            else:
+                cruft_json_path.unlink()
+            result = subprocess.run(["bin/check-template-update.sh"], text=True, capture_output=True, check=False)
+            session.log("check-template-update.sh with %s -> %r", cruft_overrides, result.stdout)
+            assert result.returncode == 0, result
+            return result.stdout.strip()
+
+        try:
+            assert check(template=str(template_path), commit=head) == ""
+            behind = check(template=str(template_path), commit=base)
+            assert behind.startswith(f"This project is {expected_behind} commits behind"), behind
+            assert check(template=str(template_path), commit="0" * 40) == ""
+            assert check(template=str(template_path / "does-not-exist"), commit=base) == ""
+            assert check() == ""  # no .cruft.json
+        finally:
+            cruft_json_path.write_text(original_cruft_json)
+
+
+@nox.session(python=False, tags=["crufted_project"])
+def test_direct_deployment_hook(session):
+    """Check that failed direct deployments reject Git pushes and can be retried."""
+    session.run(
+        "python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_direct_deployment_hook.py", external=True
+    )
+
+
 @nox.session(python=PYTHON_VERSION)
 def cleanup_crufted_project(session):
     if crufted_project.tmpdir:
