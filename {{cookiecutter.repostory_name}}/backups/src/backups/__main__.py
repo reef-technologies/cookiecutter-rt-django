@@ -92,7 +92,7 @@ def list_backups(output_format: Literal["json", "table"]) -> str:
 
 
 def restore_backup(source: str) -> None:
-    command = ["pg_restore", "--clean", "--if-exists", "--dbname", os.environ["DATABASE_URL"]]
+    command = ["pg_restore", "--single-transaction", "--clean", "--if-exists", "--dbname", os.environ["DATABASE_URL"]]
     if not source.startswith("s3://"):
         with open(source, "rb") as dump:
             subprocess.run(command, stdin=dump, check=True)

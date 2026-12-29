@@ -41,8 +41,11 @@ export GIT_SHA
 docker compose build --pull --build-arg GIT_SHA="$GIT_SHA"
 docker compose pull --ignore-buildable
 
-# start db in case it hasn't been launched before, and wait until it accepts connections
-docker compose up -d --wait db
+# start local db if defined (skipped when DATABASE_URL points at an external server),
+# and wait until it accepts connections
+if docker compose config --services | grep -qx db; then
+    docker compose up -d --wait db
+fi
 
 DEPLOY_BACKUP_DEBOUNCE_SECONDS=3600
 LAST_BACKUP_AT=$(docker compose run --rm -T backups bash -o pipefail -c 'backups list | jq -r ".[0].created_at // empty"')
