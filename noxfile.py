@@ -329,37 +329,26 @@ def test_node_exporter_compose(session, cruft_config_name):
 
 @nox.session(python=PYTHON_VERSION, tags=["crufted_project"])
 @nox.parametrize("enabled", [True, False], ids=["collector", "no_collector"])
-def test_rt_security_collector(session, enabled):
-    """Check that both deployments get the same host collector, and only when it is asked for."""
-    import yaml
-
-    name = "rt-security-collector"
-    config = get_cruft_config(deployment_type="aws", rt_security_collector=enabled)
-    with crufted_project(session, config) as project_path:
-        direct = yaml.safe_load((project_path / "envs/prod/docker-compose.yml").read_text())
-        aws_template = (project_path / "devops/tf/main/files/docker-compose.yml").read_text()
-        aws = yaml.safe_load(aws_template.replace("$${", "${"))
-
-    found = {
-        f"{deployment} {section}": name in compose[section]
-        for deployment, compose in (("direct", direct), ("aws", aws))
-        for section in ("services", "volumes")
+@nox.parametrize("deployment_type", ["direct", "aws"])
+def test_rt_security_collector(session, deployment_type, enabled):
+    """Check that the deploy installs the host collector, and only when it is asked for."""
+    script = "bin/rt-security-collector.sh"
+    installers = {
+        "direct": ["deploy.sh"],
+        "aws": ["devops/tf/main/files/cloud-init.yml", "devops/tf/main/modules/backend/files.tf"],
     }
-    if set(found.values()) != {enabled}:
-        session.error(f"rt_security_collector={enabled}, but the project has: {found}")
-    if not enabled:
-        return
+    config = get_cruft_config(deployment_type=deployment_type, rt_security_collector=enabled)
+    with crufted_project(session, config) as project_path:
+        texts = {name: (project_path / name).read_text() for name in installers[deployment_type]}
+        copy = (project_path / script).read_text() if (project_path / script).exists() else None
+        runs = os.access(project_path / script, os.X_OK)
 
-    # the deployments differ only in where the logs go
-    direct_service, aws_service = (
-        {key: value for key, value in compose["services"][name].items() if key != "logging"}
-        for compose in (direct, aws)
-    )
-    if direct_service != aws_service:
-        session.error(
-            f"{name} differs between envs/prod/docker-compose.yml and devops/tf/main/files/docker-compose.yml:\n"
-            f"direct: {json.dumps(direct_service, indent=2)}\naws: {json.dumps(aws_service, indent=2)}"
-        )
+    found = {name: "rt-security-collector.sh" in text for name, text in texts.items()} | {script: copy is not None}
+    if set(found.values()) != {enabled}:
+        session.error(f"rt_security_collector={enabled}, but the project mentions it in: {found}")
+    # Jinja would change the script: it has double curly braces for Docker.
+    if enabled and (copy != (ROOT / "{{cookiecutter.repostory_name}}" / script).read_text() or not runs):
+        session.error(f"{script} is not an executable copy of the template's file")
 
 
 @nox.session(python=PYTHON_VERSION, tags=["crufted_project"])

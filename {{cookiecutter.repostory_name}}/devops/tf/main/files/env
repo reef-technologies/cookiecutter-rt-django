@@ -49,7 +49,7 @@ OTEL_DEPLOYMENT_ENVIRONMENT=${deployment_environment}
 {% endif %}
 {% if cookiecutter.rt_security_collector and not cookiecutter.observability %}
 
-# The host's login on the monitoring gateway, for the rt-security collector, which stays idle without it. It is
+# The host's login on the monitoring gateway, for the rt-security collector, which is not installed without it. It is
 # generated with add_loki_target.sh of prometheus-grafana-monitoring on the monitoring server.
 LOKI_USER=
 LOKI_PASSWORD=

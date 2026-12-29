@@ -52,6 +52,14 @@ resource "aws_s3_object" "alloy_config" {
 }
 {% endif %}
 
+{% if cookiecutter.rt_security_collector %}
+resource "aws_s3_object" "rt_security_collector" {
+  bucket  = aws_s3_bucket.files.id
+  key     = "rt-security-collector.sh"
+  content = file("../../../../../bin/rt-security-collector.sh")
+}
+{% endif %}
+
 # The instances may read this bucket and nothing else in S3.
 resource "aws_iam_role_policy" "files" {
   name = "files"

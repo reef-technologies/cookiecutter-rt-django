@@ -119,3 +119,8 @@ runcmd:
   - cd /home/ubuntu/
   - "[ -f ./installer.sh ] && ./installer.sh"
   - sudo -u ubuntu ./cloud-init.sh
+{% if cookiecutter.rt_security_collector %}
+  # The rt-security collector runs every day from now on, outside the Compose project. Without a Loki login
+  # in .env nothing is installed.
+  - "[ -f ./rt-security-collector.sh ] && bash ./rt-security-collector.sh install --login-file .env"
+{% endif %}
