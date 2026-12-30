@@ -179,6 +179,7 @@ If you don't set this variable, the `default` will be used.
    ```
 
 {% endif %}
+1. Put your public SSH key into `ec2_ssh_key` in `devops/tf/main/envs/staging/terraform.tfvars`, if it is empty there. The instances are created with it, so the last step fails without one.
 1. Apply `devops/tf/core`, which creates the registries.
 1. Build the images and push the two tags that the instances run:
 
