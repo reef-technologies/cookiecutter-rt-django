@@ -400,6 +400,26 @@ def test_check_template_update(session):
 
 
 @nox.session(python=False, tags=["crufted_project"])
+def test_restore_db(session):
+    """Check that truncated archives and SQL errors roll back the restore."""
+    session.run(
+        "docker",
+        "run",
+        "--rm",
+        "--network=none",
+        "--user=postgres",
+        "-v",
+        f"{ROOT.absolute()}:/repo:ro",
+        "-w",
+        "/repo",
+        "postgres:17",
+        "bash",
+        "tests/test_restore_db.sh",
+        external=True,
+    )
+
+
+@nox.session(python=False, tags=["crufted_project"])
 def test_direct_deployment_hook(session):
     """Check that failed direct deployments reject Git pushes and can be retried."""
     session.run(
