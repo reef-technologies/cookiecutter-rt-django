@@ -72,3 +72,34 @@ resource "aws_iam_role_policy" "files" {
     ]
   })
 }
+
+# These files were SSM parameters before. Terraform forgets the parameters and leaves them in place: if an
+# apply stops half way, the launch template still reads them. Later they do no harm, as cloud-init saves
+# the objects of the bucket last.
+removed {
+  from = aws_ssm_parameter.compose
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = aws_ssm_parameter.alloy_config
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = aws_ssm_parameter.helpers
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = aws_ssm_parameter.templates
+  lifecycle {
+    destroy = false
+  }
+}

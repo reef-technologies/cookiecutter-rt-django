@@ -86,10 +86,11 @@ resource "aws_db_instance" "self" {
   # moves to newer ones itself, so a minor version that RDS retires cannot break a new deploy.
   auto_minor_version_upgrade = true
 
-  # A database that exists runs some minor version. Terraform must not ask RDS to change it to "16".
-  # Remove this for an upgrade to a new major version.
+  # A database that exists runs some minor version, and an old one maybe another major version. Terraform
+  # must not ask RDS to change it to "16", nor to attach a parameter group of another major version: RDS
+  # refuses that, and the apply would stop half way. Remove both for an upgrade to a new major version.
   lifecycle {
-    ignore_changes = [engine_version]
+    ignore_changes = [engine_version, parameter_group_name]
   }
 
   tags = {
