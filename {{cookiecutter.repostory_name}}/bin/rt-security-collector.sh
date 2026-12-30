@@ -15,7 +15,7 @@ set -euo pipefail
 export LC_ALL=C
 
 # Raise it with each change of this file: install does not replace a newer script with an older one.
-LAUNCHER=2
+LAUNCHER=3
 
 IMAGE="${RT_SECURITY_IMAGE:-ghcr.io/reef-technologies/rt-security-collector}"
 CHANNEL=1
@@ -210,7 +210,7 @@ remove_collector() {
   rm -f etc/systemd/system/rt-security-collector.service etc/systemd/system/rt-security-collector.timer
   rm -f usr/local/sbin/rt-security-collector etc/rt-security-collector/config
   rm -f var/lib/rt-security-collector/good var/lib/rt-security-collector/lock
-  rm -f var/lib/rt-security-collector/launcher.new
+  rm -f var/lib/rt-security-collector/launcher.new var/lib/rt-security-collector/waiting
   rmdir var/lib/rt-security-collector etc/rt-security-collector 2> /dev/null || true
   systemctl daemon-reload
   say "removed"
@@ -243,7 +243,7 @@ age() {
 # Sets CANDIDATE to the digest of a release to change to, or to nothing, and UPDATE to what happened.
 # The host's record carries UPDATE, so a host that does not follow the releases is seen from outside.
 look_for_release() {
-  local answer digest hours
+  local answer digest hours waiting waited
   CANDIDATE=""
   if ! answer=$(docker pull "$IMAGE:$CHANNEL" 2>&1); then
     tail -n 5 <<< "$answer" >&2
@@ -255,18 +255,38 @@ look_for_release() {
     UPDATE="unreachable: Docker named no digest"
   elif [ "$digest" = "$GOOD" ]; then
     UPDATE="current"
+    rm -f "$STATE/waiting"
   elif ! signed "$IMAGE@$digest"; then
     UPDATE="refused: no valid signature on $digest"
     docker image rm -f "$IMAGE:$CHANNEL" "$IMAGE@$digest" > /dev/null 2>&1 || true
   else
     hours=$(age "$IMAGE@$digest")
     # The first run takes any release: there is nothing else to run.
-    if [ -n "$GOOD" ] && [ "$hours" -lt "$MIN_AGE_HOURS" ]; then
-      UPDATE="waiting: $digest is $hours of $MIN_AGE_HOURS hours old"
-    else
+    if [ -z "$GOOD" ] || [ "$hours" -ge "$MIN_AGE_HOURS" ]; then
       UPDATE="updated to $digest"
       CANDIDATE="$digest"
+      rm -f "$STATE/waiting"
+      return
     fi
+    UPDATE="waiting: $digest is $hours of $MIN_AGE_HOURS hours old"
+    # A newer release does not start the wait again, or releases that follow each other faster than it would
+    # keep the host on an old one for good. The host takes the one it has waited for, and then waits for the next.
+    waiting=$(cat "$STATE/waiting" 2> /dev/null) || true
+    [ "$waiting" != "$digest" ] || return 0
+    if [ -n "$waiting" ] && docker pull "$IMAGE@$waiting" > /dev/null 2>&1; then
+      waited=$(age "$IMAGE@$waiting")
+      if [ "$waited" -ge "$MIN_AGE_HOURS" ]; then
+        if signed "$IMAGE@$waiting"; then
+          UPDATE="updated to $waiting"
+          CANDIDATE="$waiting"
+        fi
+      elif [ "$waited" -ge "$hours" ]; then
+        UPDATE="waiting: $waiting is $waited of $MIN_AGE_HOURS hours old"
+        docker image rm "$IMAGE:$CHANNEL" "$IMAGE@$digest" > /dev/null 2>&1 || true
+        return
+      fi  # else the tag went back to an earlier release, and the host goes with it
+    fi
+    echo "$digest" > "$STATE/waiting"
   fi
 }
 
