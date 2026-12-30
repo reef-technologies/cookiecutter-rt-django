@@ -5,8 +5,9 @@ SECRET_KEY=${secret_key}
 
 POSTGRES_DB=${database_name}
 POSTGRES_USER=${database_user}
-POSTGRES_PASSWORD=${database_password}
-DATABASE_URL=${database_connection_string}
+# Single-quoted: the generated password may contain "$", which Compose would otherwise read as a variable.
+POSTGRES_PASSWORD='${database_password}'
+DATABASE_URL='${database_connection_string}'
 
 NGINX_HOST=localhost
 
