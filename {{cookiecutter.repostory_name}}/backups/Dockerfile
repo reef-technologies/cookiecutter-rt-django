@@ -8,4 +8,9 @@ COPY --chmod=0644 cron.d/backup /etc/cron.d/backup
 COPY bin ./
 RUN uv venv && uv pip install -r requirements.txt
 
+# The commit lets a scan of the running image tell which code it was built from. Declared after
+# the last RUN, so that a new commit does not rebuild the layers above.
+ARG GIT_SHA=unknown
+LABEL org.opencontainers.image.revision="${GIT_SHA}"
+
 CMD ["/usr/bin/supervisord", "-c", "/etc/supervisor/supervisord.conf"]
