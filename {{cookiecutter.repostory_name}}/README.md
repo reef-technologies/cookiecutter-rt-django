@@ -557,6 +557,19 @@ uvx nox -s type_check
 uvx nox -s test
 ```
 
+## Security checks
+
+Two advisory checks of [rt-security](https://github.com/reef-technologies/rt-security#advisory-check) run on GitHub. Neither blocks a merge or a deployment; exceptions for both are OpenVEX statements in `.vex/`.
+
+- **Security** scans the lockfiles and the new commits of every pull request.
+- **Security of images** builds the production images, pulls the others that `docker-compose.yml` names, and scans them all. It finds what the lockfiles do not show: packages of the base images, programs that a Dockerfile downloads, and the images of others. It runs when a pull request changes a Dockerfile or `envs/prod/docker-compose.yml`, and by hand. It does not start by itself on the weekly update of the template: close that pull request and open it again. A run by hand counts every vulnerability, also those that only a new release of somebody else's image can fix, so it can be red without anything to do in this project.
+
+Before a deployment, start the image check on the branch that is about to be deployed, and read its summary:
+
+```sh
+gh workflow run security-images.yml --ref <branch>
+```
+
 # cookiecutter-rt-django
 
 Skeleton of this project was generated using [cookiecutter-rt-django](https://github.com/reef-technologies/cookiecutter-rt-django).
