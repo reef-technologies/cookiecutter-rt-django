@@ -1,12 +1,14 @@
 from datetime import UTC, timedelta
 
 from django.conf import settings
+from django.contrib.auth.decorators import login_not_required
 from django.http import Http404, HttpRequest, HttpResponse
 from django.utils.timezone import now
 
 SECURITY_TXT_EXPIRES_IN = timedelta(days=180)
 
 
+@login_not_required
 def security_txt(request: HttpRequest) -> HttpResponse:
     if not settings.SECURITY_TXT_CONTACTS:
         raise Http404
