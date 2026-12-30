@@ -48,6 +48,10 @@
 
 ## Security & performance
 
+- Advisory security check ([rt-security](https://github.com/reef-technologies/rt-security#advisory-check)) on pull requests:
+  known vulnerabilities in the lockfiles and secrets in new commits
+- The same check on the production images, built and pulled:
+  when a Dockerfile or the Compose file changes, and by hand before a deployment
 - [CORS headers](https://en.wikipedia.org/wiki/Cross-origin_resource_sharing) preconfigured
 - [CSP](https://en.wikipedia.org/wiki/Content_Security_Policy) integrated
 - [BREACH attack](https://en.wikipedia.org/wiki/BREACH) mitigation
@@ -60,6 +64,8 @@
   A+ 100/100/90/90 (to keep compatibility with some older clients)
 - Optional fingerprinting of users on backend and frontend sides
 - [security.txt](https://www.rfc-editor.org/rfc/rfc9116) security vulnerabilities reporting channel
+- Host collector for vulnerability scanning ([rt-security](https://github.com/reef-technologies/rt-security/tree/master/collector)), enabled with `rt_security_collector`:
+  the deploy installs it on the host, where it updates itself; once a day it uploads a record of the host and the SBOMs of its running images with the login its logs already use
 
 ## Reliability
 

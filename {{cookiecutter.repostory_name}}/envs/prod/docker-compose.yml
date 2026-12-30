@@ -71,6 +71,8 @@ services:
     build:
       context: backups/
       dockerfile: Dockerfile
+      args:
+        GIT_SHA: ${GIT_SHA:-unknown}
     init: true
     restart: unless-stopped
     environment:

@@ -88,3 +88,11 @@ PRUNE_UNTIL="until=72h"
 docker builder prune -f --filter "$PRUNE_UNTIL" || true
 # images no container uses, created over 3 days ago: earlier app builds, one-off pulls
 docker image prune -af --filter "$PRUNE_UNTIL" || true
+{% if cookiecutter.rt_security_collector %}
+
+# Install the rt-security collector on the host, once. From then on it runs every day by itself, outside this
+# Compose project, and updates itself. Without LOKI_USER and LOKI_PASSWORD in .env there is nothing to
+# install. Neither that nor a failure fails the deploy, and a systemd or Docker that does not answer
+# holds it up for about a minute at most.
+timeout -k 10 60 ./bin/rt-security-collector.sh install --login-file .env || true
+{% endif %}

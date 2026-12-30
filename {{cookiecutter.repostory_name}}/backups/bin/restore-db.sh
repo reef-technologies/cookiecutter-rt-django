@@ -9,9 +9,8 @@ if [[ $# -ne 1 ]]; then
     exit 2
 fi
 
-# pg_restore writes the restore as SQL and psql runs it in one transaction that stops at the first
-# error, so a failed restore leaves the database unchanged. --if-exists: pg_dump ignores it for
-# custom-format dumps, so --clean needs it here to restore into a database lacking some objects.
+# pg_dump ignores --if-exists for custom-format dumps. Pass it to pg_restore so --clean
+# can restore into a database that lacks some objects.
 # pg_restore 17 starts the script with "SET transaction_timeout = 0", which servers before
 # PostgreSQL 17 reject, so that line is dropped from the script's header for them.
 if (( $(psql -XAtc "SHOW server_version_num" "$DATABASE_URL") < 170000 )); then
@@ -21,9 +20,11 @@ else
 fi
 
 restore() {
-    pg_restore --clean --if-exists -f - |
+    # Only pg_restore knows whether it reached the end of the archive successfully.
+    # Let it emit COMMIT so a truncated dump leaves the transaction open for rollback.
+    pg_restore --single-transaction --clean --if-exists -f - |
         "${DROP_UNKNOWN_SETTINGS[@]}" |
-        psql -X --quiet --single-transaction -v ON_ERROR_STOP=1 "$DATABASE_URL"
+        psql -X --quiet -v ON_ERROR_STOP=1 "$DATABASE_URL"
 }
 
 if [[ "$1" == b2://* || "$1" == b2id://* ]]; then
