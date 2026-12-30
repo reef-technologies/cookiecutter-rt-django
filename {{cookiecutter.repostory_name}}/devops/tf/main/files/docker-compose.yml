@@ -54,9 +54,9 @@ services:
         awslogs-create-group: "true"
 
   backups:
-    build:
-      context: backups/
-      dockerfile: Dockerfile
+    # The instance has no copy of the repository to build from; devops/scripts/build-backend.sh
+    # builds this image and pushes it next to the application image.
+    image: ${ecr_base_url}/${name}-${env}:backups-latest
     init: true
     restart: unless-stopped
     environment:
@@ -99,10 +99,10 @@ services:
     logging: &exporter_logging
       driver: journald
       options:
-        tag: '{% raw %}{###{.Name}###}{% endraw %}'
+        tag: '{% raw %}{{.Name}}{% endraw %}'
 
   cadvisor:
-    image: ghcr.io/google/cadvisor:v0.60.5
+    image: ghcr.io/google/cadvisor:v0.61.1
     container_name: cadvisor
     privileged: false
     devices:
@@ -118,7 +118,7 @@ services:
       <<: *exporter_logging
 
   postgres-exporter:
-    image: prometheuscommunity/postgres-exporter:v0.20.1
+    image: prometheuscommunity/postgres-exporter:v0.21.1
     container_name: postgres-exporter
     restart: unless-stopped
     environment:
@@ -185,7 +185,7 @@ services:
 
   {% if cookiecutter.observability %}
   alloy:
-    image: grafana/alloy:v1.21.1
+    image: grafana/alloy:v1.22.1
     restart: unless-stopped
     environment:
       - LOKI_URL=$${LOKI_URL}

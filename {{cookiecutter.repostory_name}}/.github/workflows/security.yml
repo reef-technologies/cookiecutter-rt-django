@@ -1,0 +1,16 @@
+name: Security
+
+# The advisory security check of rt-security: Grype on the lockfiles and gitleaks on the new
+# commits. It informs the author of a pull request and blocks nothing; exceptions are OpenVEX
+# statements in .vex/. See https://github.com/reef-technologies/rt-security#advisory-check.
+on:
+  pull_request:
+  push:
+    branches: [master, main]
+
+permissions:
+  contents: read
+
+jobs:
+  advisory:
+    uses: reef-technologies/rt-security/.github/workflows/advisory.yml@v1
