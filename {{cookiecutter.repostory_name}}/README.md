@@ -507,7 +507,7 @@ docker compose run --rm backups ./restore-db.sh /var/backups/{backup-name}.dump.
 docker compose run --rm backups ./restore-db.sh b2://{bucket-name}/{backup-name}.dump.zstd
 docker compose run --rm backups ./restore-db.sh b2id://{ID}
 ```
-The restore runs in a single transaction: if any step fails, the database is left unchanged.
+The restore runs in a single transaction. PostgreSQL rolls it back if the archive is truncated or a SQL statement fails.
 3. See if everything works
 4. Make sure everything is filled up in `.env`, error reporting integration, email accounts etc
 
