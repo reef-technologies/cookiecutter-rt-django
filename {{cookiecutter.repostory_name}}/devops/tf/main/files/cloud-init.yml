@@ -122,7 +122,7 @@ runcmd:
   - sudo -u ubuntu ./cloud-init.sh || app_failed=1
   # The rt-security collector runs every day from now on, outside the Compose project. Without a Loki login
   # in .env nothing is installed. The last line keeps the result of cloud-init that of the application.
-  - timeout -v -k 10 60 bash ./rt-security-collector.sh install --login-file .env || true
+  - timeout -k 10 60 bash ./rt-security-collector.sh install --login-file .env || true
   - '[ -z "$app_failed" ]'
 {% else %}
   - sudo -u ubuntu ./cloud-init.sh
