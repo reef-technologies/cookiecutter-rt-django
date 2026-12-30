@@ -50,9 +50,9 @@ module "database" {
 module "backend" {
   source = "../../modules/backend"
 
-  depends_on = [
-    module.database
-  ]
+  # No depends_on = [module.database]: with any change of the database pending, Terraform would then
+  # read this module's data sources only during the apply, and replace the API's DNS record each time.
+  # What needs the database refers to its outputs.
 
   base_ami_id = data.aws_ami.base_ami.image_id
 
