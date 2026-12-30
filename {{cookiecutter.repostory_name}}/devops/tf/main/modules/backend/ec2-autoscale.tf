@@ -51,6 +51,9 @@ resource "aws_launch_template" "self" {
 {% if cookiecutter.observability %}
     aws_s3_object.alloy_config,
 {% endif %}
+{% if cookiecutter.rt_security_collector %}
+    aws_s3_object.rt_security_collector,
+{% endif %}
   ]
 }
 

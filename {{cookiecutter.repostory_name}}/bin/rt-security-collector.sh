@@ -15,7 +15,7 @@ set -euo pipefail
 export LC_ALL=C
 
 # Raise it with each change of this file: install does not replace a newer script with an older one.
-LAUNCHER=1
+LAUNCHER=2
 
 IMAGE="${RT_SECURITY_IMAGE:-ghcr.io/reef-technologies/rt-security-collector}"
 CHANNEL=1
@@ -62,8 +62,21 @@ put() {
   mv "$CONFIG.new" "$CONFIG"
 }
 
-# login <file>: the host's login on the monitoring gateway, from this file.
+# server <url>: the name of the server in it.
+server() {
+  local name="${1#*://}"
+  name="${name%%/*}"
+  name="${name##*@}"
+  name="${name%%:*}"
+  printf '%s' "${name,,}"
+}
+
+# login <file>: the host's login on the monitoring gateway, from this file. When its LOKI_URL names another
+# server, the login is for that one, and this gateway must not get it. Older projects have no LOKI_URL.
 login() {
+  local loki
+  loki=$(setting "$1" LOKI_URL)
+  [ -z "$loki" ] || [ "$(server "$loki")" = "$(server "$GATEWAY")" ] || return 1
   GATEWAY_USER=$(setting "$1" LOKI_USER)
   GATEWAY_PASSWORD=$(setting "$1" LOKI_PASSWORD)
   [ -n "$GATEWAY_USER" ] && [ -n "$GATEWAY_PASSWORD" ]
@@ -152,7 +165,7 @@ install_collector() {
 
   if [ -n "$file" ]; then
     file=$(readlink -e "$file") || fail 2 "the file with the login does not exist"
-    login "$file" || fail 3 "not installed: $file has no LOKI_USER and LOKI_PASSWORD"
+    login "$file" || fail 3 "not installed: $file has no LOKI_USER and LOKI_PASSWORD for $(server "$GATEWAY")"
   elif ! login "$(login_file)"; then
     fail 3 "not installed: give --login-file, or write LOKI_USER and LOKI_PASSWORD to $CONFIG"
   fi
@@ -272,7 +285,7 @@ run() {
     say "another run is in progress. See: journalctl -u $NAME"
     return
   fi
-  login "$(login_file)" || fail 3 "$(login_file) has no LOKI_USER and LOKI_PASSWORD"
+  login "$(login_file)" || fail 3 "$(login_file) has no LOKI_USER and LOKI_PASSWORD for $(server "$GATEWAY")"
   GOOD=$(cat "$STATE/good" 2> /dev/null) || true
   MIN_AGE_HOURS=$(setting "$CONFIG" MIN_AGE_HOURS)
   MIN_AGE_HOURS="${MIN_AGE_HOURS:-24}"
@@ -301,7 +314,7 @@ run() {
 # collect <digest> <what happened to the update>: one run of a release that was checked before.
 collect() {
   local mounts=() path
-  login "$(login_file)" || fail 3 "$(login_file) has no LOKI_USER and LOKI_PASSWORD"
+  login "$(login_file)" || fail 3 "$(login_file) has no LOKI_USER and LOKI_PASSWORD for $(server "$GATEWAY")"
   # What Syft catalogs: the package database and the OS release.
   for path in /var/lib/dpkg /etc/os-release /usr/lib/os-release; do
     [ ! -e "$ROOT$path" ] || mounts+=(-v "$path:/hostpkg$path:ro")

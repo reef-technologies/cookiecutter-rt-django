@@ -341,6 +341,25 @@ To flush all tasks in a specific queue, use
 
 {% endif %}
 
+{% if cookiecutter.rt_security_collector %}
+# Vulnerability scanning of the server
+
+{% if cookiecutter.deployment_type == 'aws' %}Each instance installs the rt-security collector when it starts.{% else %}`deploy.sh` installs the rt-security collector on the server.{% endif %} Once a day it uploads a list of the packages on the server and in its running images, which is scanned for vulnerabilities. It runs from a systemd timer and updates itself to releases signed by [rt-security](https://github.com/reef-technologies/rt-security/tree/master/collector); `bin/rt-security-collector.sh` is only for its installation.
+
+It needs the server's login on `loki.reef.pl`, as `LOKI_USER` and `LOKI_PASSWORD` in `.env`{% if cookiecutter.deployment_type == 'aws' %} or `secret.env`{% endif %}{% if cookiecutter.observability %}: the one that [the logs use](#loki--tempo-credentials){% endif %}.
+{% if not cookiecutter.observability %}
+
+Generate it with
+```sh
+uvx cadm exec prometheus -- "cd /home/ubuntu/apps/prometheus-grafana-monitoring/scripts && ./add_loki_target.sh <SERVER_GROUP> <ENVIRONMENT>"
+```
+{% endif %}
+
+Nothing is installed without the login, when `LOKI_URL` names another server, or when the server is not `x86_64`. The servers of one group and environment can share a login: the vulnerability scan tells them apart. Give staging a login of its own, or its findings are filed under production.
+
+`journalctl -u rt-security-collector` tells what the collector did, and `sudo rt-security-collector run` runs it now.
+
+{% endif %}
 {% if cookiecutter.observability %}
 # Observability (logs, metrics, traces)
 
@@ -355,9 +374,6 @@ Generate new access credentials to Loki server.
 uvx cadm exec prometheus -- "cd /home/ubuntu/apps/prometheus-grafana-monitoring/scripts && ./add_loki_target.sh <SERVER_GROUP> <ENVIRONMENT>"
 ```
 Then put the output in `.env` file's `LOKI_USER` and `LOKI_PASSWORD` fields.
-{% if cookiecutter.rt_security_collector %}
-The rt-security collector, which {% if cookiecutter.deployment_type == 'aws' %}each instance installs when it starts{% else %}`deploy.sh` installs on the server{% endif %}, uploads with this login. It runs once a day from a systemd timer and updates itself to releases signed by [rt-security](https://github.com/reef-technologies/rt-security/tree/master/collector); `bin/rt-security-collector.sh` is only for its installation. `journalctl -u rt-security-collector` tells what it did, and `sudo rt-security-collector run` runs it now. The servers of one group and environment can share it: the vulnerability scan tells them apart. Give staging a login of its own, or its findings are filed under production.
-{% endif %}
 
 **Tempo uses the same credentials.** The `.htpasswd` file on the monitoring server is [shared between Loki, Mimir and Tempo](https://github.com/reef-technologies/prometheus-grafana-monitoring?tab=readme-ov-file#adding-monitored-targets-multi-tenancy-way), so set `TEMPO_USER` and `TEMPO_PASSWORD` in `.env` to the same values as `LOKI_USER` / `LOKI_PASSWORD`.
 
