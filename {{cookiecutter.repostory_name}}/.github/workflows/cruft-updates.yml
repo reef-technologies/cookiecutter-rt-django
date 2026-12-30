@@ -132,7 +132,7 @@ jobs:
 
             ${{ steps.workflows.outputs.has_patch == '1' && 'IMPORTANT: The update also changes files in `.github/workflows`, which this job may not push. Before merging, check out this branch, run `git apply --index .github/cruft-workflows.patch && git rm -f .github/cruft-workflows.patch`, resolve any conflicts in these files, then commit and push. Merging without this step loses these changes: the next update does not bring them again.' || '' }}
 
-            GitHub starts no checks on a pull request that a workflow opens. To run CI and the security checks, close this pull request and open it again.
+            CI and the security checks wait for an approval, as a workflow opened this pull request. Somebody with write access starts them with **Approve workflows to run**.
 
       - name: Post to a Slack channel
         if: steps.create_pr.outputs.pull-request-number && env.SLACK_BOT_TOKEN
