@@ -328,6 +328,30 @@ def test_node_exporter_compose(session, cruft_config_name):
 
 
 @nox.session(python=PYTHON_VERSION, tags=["crufted_project"])
+@nox.parametrize("enabled", [True, False], ids=["collector", "no_collector"])
+@nox.parametrize("deployment_type", ["direct", "aws"])
+def test_rt_security_collector(session, deployment_type, enabled):
+    """Check that the deploy installs the host collector, and only when it is asked for."""
+    script = "bin/rt-security-collector.sh"
+    installers = {
+        "direct": ["deploy.sh"],
+        "aws": ["devops/tf/main/files/cloud-init.yml", "devops/tf/main/modules/backend/files.tf"],
+    }
+    config = get_cruft_config(deployment_type=deployment_type, rt_security_collector=enabled)
+    with crufted_project(session, config) as project_path:
+        texts = {name: (project_path / name).read_text() for name in installers[deployment_type]}
+        copy = (project_path / script).read_text() if (project_path / script).exists() else None
+        runs = os.access(project_path / script, os.X_OK)
+
+    found = {name: "rt-security-collector.sh" in text for name, text in texts.items()} | {script: copy is not None}
+    if set(found.values()) != {enabled}:
+        session.error(f"rt_security_collector={enabled}, but the project mentions it in: {found}")
+    # Jinja would change the script: it has double curly braces for Docker.
+    if enabled and (copy != (ROOT / "{{cookiecutter.repostory_name}}" / script).read_text() or not runs):
+        session.error(f"{script} is not an executable copy of the template's file")
+
+
+@nox.session(python=PYTHON_VERSION, tags=["crufted_project"])
 def test_check_template_update(session):
     """Check that the generated `bin/check-template-update.sh` reports how far the project lags the template."""
     template_path = ROOT.absolute()
@@ -373,6 +397,26 @@ def test_check_template_update(session):
             assert check() == ""  # no .cruft.json
         finally:
             cruft_json_path.write_text(original_cruft_json)
+
+
+@nox.session(python=False, tags=["crufted_project"])
+def test_restore_db(session):
+    """Check that truncated archives and SQL errors roll back the restore."""
+    session.run(
+        "docker",
+        "run",
+        "--rm",
+        "--network=none",
+        "--user=postgres",
+        "-v",
+        f"{ROOT.absolute()}:/repo:ro",
+        "-w",
+        "/repo",
+        "postgres:17",
+        "bash",
+        "tests/test_restore_db.sh",
+        external=True,
+    )
 
 
 @nox.session(python=False, tags=["crufted_project"])

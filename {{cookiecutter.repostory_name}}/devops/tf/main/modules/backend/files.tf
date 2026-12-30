@@ -52,6 +52,14 @@ resource "aws_s3_object" "alloy_config" {
 }
 {% endif %}
 
+{% if cookiecutter.rt_security_collector %}
+resource "aws_s3_object" "rt_security_collector" {
+  bucket  = aws_s3_bucket.files.id
+  key     = "rt-security-collector.sh"
+  content = file("../../../../../bin/rt-security-collector.sh")
+}
+{% endif %}
+
 # The instances may read this bucket and nothing else in S3.
 resource "aws_iam_role_policy" "files" {
   name = "files"
@@ -71,4 +79,35 @@ resource "aws_iam_role_policy" "files" {
       },
     ]
   })
+}
+
+# These files were SSM parameters before. Terraform forgets the parameters and leaves them in place: if an
+# apply stops half way, the launch template still reads them. Later they do no harm, as cloud-init saves
+# the objects of the bucket last.
+removed {
+  from = aws_ssm_parameter.compose
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = aws_ssm_parameter.alloy_config
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = aws_ssm_parameter.helpers
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = aws_ssm_parameter.templates
+  lifecycle {
+    destroy = false
+  }
 }
